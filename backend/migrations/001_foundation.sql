@@ -1,0 +1,21 @@
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE TABLE person(id text PRIMARY KEY, login text UNIQUE NOT NULL, password_hash text NOT NULL);
+CREATE TABLE session(token_hash text PRIMARY KEY, person_id text NOT NULL REFERENCES person, csrf text NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE workspace(id text PRIMARY KEY, kind text NOT NULL CHECK(kind IN ('GROUP','PERSONAL')));
+CREATE TABLE membership(workspace_id text REFERENCES workspace, person_id text REFERENCES person, role text NOT NULL CHECK(role IN ('LEADER','MEMBER','OWNER')), PRIMARY KEY(workspace_id,person_id));
+CREATE TABLE assignment(id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspace, input_version integer NOT NULL DEFAULT 1, current_revision_id text, UNIQUE(workspace_id,id));
+-- Collaboration owns the structured task projection; update under workspace/assignment locks.
+CREATE TABLE task(id text PRIMARY KEY, assignment_id text NOT NULL REFERENCES assignment, person_id text NOT NULL REFERENCES person, duration_seconds integer NOT NULL CHECK(duration_seconds>0), deadline timestamptz NOT NULL, state text NOT NULL DEFAULT 'TODO' CHECK(state IN ('TODO','IN_PROGRESS','REVIEW','DONE')), predecessors jsonb NOT NULL DEFAULT '[]', UNIQUE(assignment_id,id));
+CREATE TABLE calendar(person_id text PRIMARY KEY REFERENCES person, version integer NOT NULL DEFAULT 0, windows jsonb NOT NULL DEFAULT '[]', coverage jsonb NOT NULL DEFAULT '[]');
+CREATE TABLE proposal(id text PRIMARY KEY, assignment_id text NOT NULL REFERENCES assignment, basis_token text NOT NULL, input_version integer NOT NULL, base_revision_id text, calendar_versions jsonb NOT NULL, blocks jsonb NOT NULL, boundary jsonb NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPLIED','STALE','WITHDRAWN')), UNIQUE(assignment_id,id));
+CREATE TABLE revision(id text PRIMARY KEY, assignment_id text NOT NULL REFERENCES assignment, number integer NOT NULL, proposal_id text NOT NULL UNIQUE, previous_id text, confirmed_by text NOT NULL REFERENCES person, confirmed_at timestamptz NOT NULL DEFAULT now(), summary jsonb NOT NULL, UNIQUE(assignment_id,id), UNIQUE(assignment_id,number), FOREIGN KEY(assignment_id,proposal_id) REFERENCES proposal(assignment_id,id), FOREIGN KEY(assignment_id,previous_id) REFERENCES revision(assignment_id,id));
+ALTER TABLE assignment ADD FOREIGN KEY(id,current_revision_id) REFERENCES revision(assignment_id,id);
+ALTER TABLE proposal ADD FOREIGN KEY(assignment_id,base_revision_id) REFERENCES revision(assignment_id,id);
+CREATE TABLE plan_slot(id text PRIMARY KEY, revision_id text NOT NULL REFERENCES revision, task_id text NOT NULL REFERENCES task, person_id text NOT NULL REFERENCES person, start_at timestamptz NOT NULL, end_at timestamptz NOT NULL, CHECK(start_at<end_at), UNIQUE(id,person_id,start_at,end_at), UNIQUE(revision_id,task_id));
+CREATE TABLE reservation(slot_id text PRIMARY KEY, assignment_id text NOT NULL REFERENCES assignment, person_id text NOT NULL, start_at timestamptz NOT NULL, end_at timestamptz NOT NULL, FOREIGN KEY(slot_id,person_id,start_at,end_at) REFERENCES plan_slot(id,person_id,start_at,end_at), CHECK(isfinite(start_at) AND isfinite(end_at) AND start_at<end_at), EXCLUDE USING gist(person_id WITH =,tstzrange(start_at,end_at,'[)') WITH &&));
+CREATE TABLE confirmation(actor_id text REFERENCES person, workspace_id text REFERENCES workspace, assignment_id text REFERENCES assignment, key text NOT NULL, payload jsonb NOT NULL, receipt jsonb, PRIMARY KEY(actor_id,workspace_id,assignment_id,key));
+CREATE TABLE outbox(id text PRIMARY KEY, revision_id text NOT NULL UNIQUE REFERENCES revision, recipients jsonb NOT NULL, delivered_at timestamptz);
+CREATE TABLE notification(event_id text REFERENCES outbox, person_id text REFERENCES person, revision_id text NOT NULL REFERENCES revision, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(event_id,person_id));
+CREATE FUNCTION immutable_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Plan history is immutable'; END $$;
+CREATE TRIGGER immutable_revision BEFORE UPDATE OR DELETE ON revision FOR EACH ROW EXECUTE FUNCTION immutable_history();
+CREATE TRIGGER immutable_slot BEFORE UPDATE OR DELETE ON plan_slot FOR EACH ROW EXECUTE FUNCTION immutable_history();

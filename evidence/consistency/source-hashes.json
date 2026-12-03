@@ -1,0 +1,23 @@
+{
+  "backend/requirements.in": "379cfb0830ccb45e4990de2285460a6fce6d90a85d2a3008fccce29ac963efc2",
+  "backend/requirements.lock.txt": "e9a48b5860d70064d9ebbeeec5ce0ea97801246dd4e5d58882af04b9a639abfe",
+  "backend/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+  "backend/app/availability.py": "80f4bb1b0354c9dcf0f1107634124b1a42f67ae14914a6beb43337b3596f0323",
+  "backend/app/contracts.py": "5463d5ee6e921b3e4dc9840756e1b1189d74d36a147659bc53bac7f0d2310aa6",
+  "backend/app/db.py": "b6a42e37a1addc5c78b899454a5393f3c823f93935763572c2fd5275a05a6be8",
+  "backend/app/main.py": "7aea10b4ec2a4a716f621ef5fc29ee746a6b2046d56a70179579b627162479e3",
+  "backend/app/plans.py": "e9704a7a6c02d0668280c1ef8f717d67f38b6c0e0b111a8d1863d45e48304f98",
+  "backend/app/security.py": "4efdb43987a4c3e5ab6ffce404f65e3aa19d6da864bf897d72642665b6d09338",
+  "backend/app/validation.py": "101bd2fc6ab145b32739317584c0a795f5beac5d87975a2d033ccff6b2d27541",
+  "backend/app/worker.py": "a0a47baa53ee76a8be2681c07dc7038f308e069c0772028038f7a4beae9f13e5",
+  "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+  "backend/migrations/001_foundation.sql": "c33da66a95aa5726cbd94feacf93ca4bc29742b29bed2569b6126507a8398665",
+  "backend/migrations/002_snapshot_guards.sql": "3375eafc07d2675223d879516d3dba6886d44783cbdaad5da26c73de02d09510",
+  "scripts/export_openapi.py": "2601ea94101dec35061d9d8ef35c96280fc2f513143d44ac93fde86ce4bd345a",
+  "scripts/seed_demo.py": "e27ce854ccf0a5640bce64b5171ac62f21bc6dc52fb577623e8777295f4dda98",
+  "scripts/Start-Database.ps1": "87e37c7543bc3f6de5c6603b0a79dbb3821594ad3ad768dff635702b94b3216b",
+  "scripts/Stop-Database.ps1": "201d3d5575ffdd1ceb4c6990e093f61f34b6cac9d57118924e78fe3a7dee3bc1",
+  "tests/integration/conftest.py": "6fef3c7c9fc8735c84b558fbb05f1f8a4948652f3713e8a009ba0c431a0234f9",
+  "tests/integration/test_api.py": "c1cb35d39694fa1bd2f788e8c75fcf09b92d741f165fadbf16add7b1780609f7",
+  "tests/integration/test_confirmation.py": "d8d096e14f3bc577e21984581751d0311cf23d8c940ec04cd231d3f4b69d68da"
+}

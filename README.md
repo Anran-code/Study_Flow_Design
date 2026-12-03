@@ -4,7 +4,7 @@
 
 StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、成员可用时间、排程草案、人工确认的正式计划和交付证据连接起来。本阶段将已有需求与设计做成可运行原型，通过实验判断关键设计是否成立。
 
-**当前状态：2026-12-03 已迁入历史资料并建立实施分工；尚未在本目录实现应用、安装依赖或执行产品实验。** 历史图源生成脚本只用于生成文档，不能当作已完成的系统。本文及 docs/ 是 Part III 的当前计划；design/ 是从 Part II 最终整合包复制的可继续编辑的设计起点。
+**当前状态：2026-12-03 已完成资料迁移及雍致鸣负责的后端首版实现，运行方式见[后端README](backend/README.md)，功能与验证边界见[个人交接](docs/雍致鸣_实现交接.md)。** 历史图源生成脚本只用于生成文档，不能当作已完成的系统。本文及 docs/ 是 Part III 的当前计划；design/ 是从 Part II 最终整合包复制的可继续编辑的设计起点。
 
 ## 从这里开始
 
@@ -22,7 +22,7 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 | [references/assignment/](references/assignment/) | Assignment 1、2、3 正式要求 |
 | [references/repository-differences/](references/repository-differences/README.md) | 旧仓库正文与整合包不同的 14 个文件，供追溯 |
 | [docs/](docs/) | 本阶段实施、依赖、验证、提交和开发记录 |
-| backend/、frontend/、tests/、infra/、scripts/ | 待实现的代码、测试、部署与复现实验目录，目前只建目录 |
+| backend/、frontend/、tests/、infra/、scripts/ | 代码、测试、部署与复现实验目录；后端已有实现，前端待董泽福接入 |
 | evidence/、presentation/、deliverables/ | 待产生的实验原始证据、本次演示资料、最终提交物 |
 
 ## 作业与时间
@@ -34,4 +34,4 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 - 开讲前上传幻灯片和演示视频；最终材料于 **2027-01-01 19:00（北京时间）** 提交 Canvas。
 - 本阶段需实际使用 AI coding；产品中的可选 AI 功能与开发时使用 AI 是两个不同概念。Harness engineering 是选做项。
 
-九项交付与负责人见 [提交与答辩清单](docs/提交与答辩清单.md)。项目仓库：[Anran-code/Study_Flow_Design](https://github.com/Anran-code/Study_Flow_Design)（公开仓库，默认分支 main）。当前尚无可运行的应用代码；实现后填写经过验证的启动步骤。旧项目目录和 Git 历史保留，本目录单独建立 Git 历史；账号密钥不入库。
+九项交付与负责人见 [提交与答辩清单](docs/提交与答辩清单.md)。项目仓库：[Anran-code/Study_Flow_Design](https://github.com/Anran-code/Study_Flow_Design)（公开仓库，默认分支 main）。后端启动与测试步骤见[运行说明](backend/README.md)，前端与排程模块仍待接入。旧项目目录和 Git 历史保留，本目录单独建立 Git 历史；账号密钥不入库。

@@ -1,0 +1,28 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+coverage/
+# Local runtime data
+.DS_Store
+Thumbs.db
+*.log
+*.sqlite
+*.sqlite3
+.data/
+tmp/
+# Keep evidence and dependency lockfiles under version control deliberately.

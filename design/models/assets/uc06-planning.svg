@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1660" viewBox="0 0 1800 1660">
+<rect width="100%" height="100%" fill="white"/>
+<text x="63" y="74.5" font-family="Microsoft YaHei,sans-serif" font-size="42" font-weight="700" fill="#18354b">UC-06 生成排程草案</text>
+<text x="63" y="129.5" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="400" fill="#536b7c">同一输入快照 · 有界求解 · 校验通过后保存</text>
+<line x1="170" y1="245" x2="170" y2="1395" stroke="#9bb0bc" stroke-width="2" stroke-dasharray="7 7"/>
+<rect x="25" y="170" width="290" height="75" rx="10" fill="#e8f1f7" stroke="#9bb0bc"/>
+<text x="125.0078125" y="198.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">Web UI</text>
+<text x="110.0" y="232.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">作业管理者</text>
+<line x1="535" y1="245" x2="535" y2="1395" stroke="#9bb0bc" stroke-width="2" stroke-dasharray="7 7"/>
+<rect x="390" y="170" width="290" height="75" rx="10" fill="#e9f4ed" stroke="#9bb0bc"/>
+<text x="475.0" y="215.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">规划与计划</text>
+<line x1="900" y1="245" x2="900" y2="1395" stroke="#9bb0bc" stroke-width="2" stroke-dasharray="7 7"/>
+<rect x="755" y="170" width="290" height="75" rx="10" fill="#e9f4ed" stroke="#9bb0bc"/>
+<text x="799.5" y="215.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">AI 编排与工具网关</text>
+<line x1="1265" y1="245" x2="1265" y2="1395" stroke="#9bb0bc" stroke-width="2" stroke-dasharray="7 7"/>
+<rect x="1120" y="170" width="290" height="75" rx="10" fill="#e9f4ed" stroke="#9bb0bc"/>
+<text x="1169.0" y="215.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">确定性排程与校验</text>
+<line x1="1630" y1="245" x2="1630" y2="1395" stroke="#9bb0bc" stroke-width="2" stroke-dasharray="7 7"/>
+<rect x="1485" y="170" width="290" height="75" rx="10" fill="#e9f4ed" stroke="#9bb0bc"/>
+<text x="1559.5078125" y="215.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="700" fill="#18354b">PostgreSQL</text>
+<line x1="170" y1="305" x2="535" y2="305" stroke="#18354b" stroke-width="2"/>
+<polygon points="535,305 523,299 523,311" fill="#18354b"/>
+<text x="308.0" y="279.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">发起生成</text>
+<line x1="535" y1="378" x2="1630" y2="378" stroke="#18354b" stroke-width="2"/>
+<polygon points="1630,378 1618,372 1618,384" fill="#18354b"/>
+<text x="961.0" y="352.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">记录运行与一致输入快照</text>
+<line x1="535" y1="451" x2="170" y2="451" stroke="#18354b" stroke-width="2" stroke-dasharray="7 7"/>
+<polygon points="170,451 182,445 182,457" fill="#18354b"/>
+<text x="281.5" y="425.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">runId · 生成中</text>
+<line x1="900" y1="524" x2="1630" y2="524" stroke="#18354b" stroke-width="2"/>
+<polygon points="1630,524 1618,518 1618,530" fill="#18354b"/>
+<text x="1220.5" y="498.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">领取运行</text>
+<line x1="900" y1="597" x2="535" y2="597" stroke="#18354b" stroke-width="2"/>
+<polygon points="535,597 547,591 547,603" fill="#18354b"/>
+<text x="596.0" y="571.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">授权读取要求与可用时间</text>
+<line x1="535" y1="670" x2="900" y2="670" stroke="#18354b" stroke-width="2" stroke-dasharray="7 7"/>
+<polygon points="900,670 888,664 888,676" fill="#18354b"/>
+<text x="651.0" y="644.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">同一依据快照</text>
+<rect x="65" y="698" width="1670" height="58" rx="10" fill="#f0f5f8" stroke="#9bb0bc"/>
+<text x="605.5" y="733.5" font-family="Microsoft YaHei,sans-serif" font-size="23" font-weight="400" fill="#18354b">可选一次 AI 解析偏好；五项工具由编排器按固定顺序调用</text>
+<line x1="900" y1="816" x2="1265" y2="816" stroke="#18354b" stroke-width="2"/>
+<polygon points="1265,816 1253,810 1253,822" fill="#18354b"/>
+<text x="1005.0" y="790.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">校验输入并求解</text>
+<line x1="1265" y1="889" x2="900" y2="889" stroke="#18354b" stroke-width="2" stroke-dasharray="7 7"/>
+<polygon points="900,889 912,883 912,895" fill="#18354b"/>
+<text x="994.0" y="863.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">候选、校验与差异</text>
+<rect x="65" y="917" width="1670" height="58" rx="10" fill="#fff1da" stroke="#9bb0bc"/>
+<text x="542.5" y="952.5" font-family="Microsoft YaHei,sans-serif" font-size="23" font-weight="400" fill="#18354b">无合法候选：结束为待补 / 未找到 / 有证据不可行；以下仅通过时继续</text>
+<line x1="900" y1="1035" x2="535" y2="1035" stroke="#18354b" stroke-width="2"/>
+<polygon points="535,1035 547,1029 547,1041" fill="#18354b"/>
+<text x="640.0" y="1009.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">保存已校验候选</text>
+<line x1="535" y1="1108" x2="1630" y2="1108" stroke="#18354b" stroke-width="2"/>
+<polygon points="1630,1108 1618,1102 1618,1114" fill="#18354b"/>
+<text x="961.0" y="1082.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">条件写入草案与运行终态</text>
+<line x1="170" y1="1181" x2="535" y2="1181" stroke="#18354b" stroke-width="2"/>
+<polygon points="535,1181 523,1175 523,1187" fill="#18354b"/>
+<text x="275.0" y="1155.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">查询运行与草案</text>
+<line x1="535" y1="1254" x2="170" y2="1254" stroke="#18354b" stroke-width="2" stroke-dasharray="7 7"/>
+<polygon points="170,1254 182,1248 182,1260" fill="#18354b"/>
+<text x="259.5" y="1228.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">PENDING · 未生效</text>
+<line x1="170" y1="1327" x2="535" y2="1327" stroke="#18354b" stroke-width="2"/>
+<polygon points="535,1327 523,1321 523,1333" fill="#18354b"/>
+<text x="260.0" y="1301.0" font-family="Microsoft YaHei,sans-serif" font-size="22" font-weight="400" fill="#18354b">审阅后进入 UC-08</text>
+<rect x="55" y="1435" width="1690" height="165" rx="10" fill="#f3f6f8" stroke="#9bb0bc"/>
+<text x="83" y="1474.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="400" fill="#18354b">输入已变化：返回过期提示，由用户重新发起。</text>
+<text x="83" y="1522.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="400" fill="#18354b">取消或超时先完成：迟到结果不得新保存草案。</text>
+<text x="83" y="1570.0" font-family="Microsoft YaHei,sans-serif" font-size="24" font-weight="400" fill="#18354b">生成过程不改变正式版本和占用。</text>
+</svg>

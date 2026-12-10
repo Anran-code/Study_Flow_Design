@@ -8,6 +8,8 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+# pytest creates these when it cannot write .pytest_cache (locked by a sandbox/AV)
+pytest-cache-files-*/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -16,6 +18,7 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/.npm-cache/
 coverage/
 # Local runtime data
 .DS_Store

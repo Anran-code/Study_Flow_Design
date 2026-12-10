@@ -29,3 +29,7 @@ Thumbs.db
 .data/
 tmp/
 # Keep evidence and dependency lockfiles under version control deliberately.
+# Scratch output from debugging and one-off preview captures is not evidence.
+evidence/usability/debug-*.png
+evidence/usability/*-preview.png
+.data/

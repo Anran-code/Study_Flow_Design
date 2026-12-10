@@ -93,12 +93,19 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+/**
+ * Endpoints that establish the session and therefore cannot carry a CSRF token.
+ * The backend's login route checks Origin instead (see backend/app/main.py);
+ * requiring a token here would make login impossible.
+ */
+const CSRF_EXEMPT = new Set(['/api/auth/login'])
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
 
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (method !== 'GET') {
+  if (method !== 'GET' && !CSRF_EXEMPT.has(path)) {
     if (!csrfToken) throw new ApiError(403, { error: { code: 'CSRF_FAILED' } })
     headers['X-CSRF-Token'] = csrfToken
   }

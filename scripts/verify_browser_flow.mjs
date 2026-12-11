@@ -49,7 +49,20 @@ async function main() {
   check('读取可用时间版本', typeof avail.json?.availabilityVersion === 'number', avail.json)
   const ver = avail.json.availabilityVersion
 
-  const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)
+  // Pick a day that is NOT already covered, so the write is a real change.
+  // Re-running this script on the same day must not depend on prior state.
+  const covered = (avail.json.coverage ?? []).map((c) => c.startAt.slice(0, 10))
+  let day = null
+  for (let i = 3; i < 40; i++) {
+    const candidate = new Date(Date.now() + i * 864e5).toISOString().slice(0, 10)
+    if (!covered.includes(candidate)) {
+      day = candidate
+      break
+    }
+  }
+  if (!day) throw new Error('找不到未覆盖的日期用于测试')
+  console.log(`  使用未覆盖日期: ${day}`)
+
   const preview = await call('POST', '/api/me/availability/preview', {
     mode: 'REPEAT',
     sourceRange: { startAt: `${day}T00:00:00+08:00`, endAt: `${day}T00:00:00+08:00`.replace(/T.*/, 'T00:00:00+08:00') },
@@ -66,6 +79,7 @@ async function main() {
   })
   check('保存单日可用时间', put.status === 200 && put.json.changed === true, put.json)
 
+  // The version returned by the successful write is now stale by definition.
   const stale = await call('PUT', '/api/me/availability', {
     expectedVersion: ver,
     replaceRange: { startAt: `${day}T00:00:00+08:00`, endAt: `${day}T23:59:00+08:00` },

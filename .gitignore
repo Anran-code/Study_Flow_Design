@@ -19,6 +19,7 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/.npm-cache/
+frontend/*.tsbuildinfo
 coverage/
 # Local runtime data
 .DS_Store

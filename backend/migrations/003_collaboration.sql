@@ -128,6 +128,13 @@ CREATE TRIGGER task_dependency_scope BEFORE INSERT OR UPDATE OF predecessors ON 
 -- A statement trigger has no NEW/OLD row variable; it reads transition tables.
 -- INSERT and UPDATE need separate functions because an INSERT trigger may not
 -- declare OLD TABLE and a single trigger may not have two events.
+--
+-- The walk keeps the path of visited nodes and marks the step that returns to a
+-- node already on the path. The cycle test happens BEFORE any pruning, so the
+-- closing edge is recorded instead of being silently discarded; a branch is only
+-- stopped from expanding once it has closed or when its path exceeds a bound.
+-- (An earlier version pruned first and then tested `root = node`, which never
+-- matched and let A<->B through.)
 
 CREATE FUNCTION acyclic_guard(target text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE cyclic boolean;
@@ -136,14 +143,21 @@ BEGIN
     SELECT t.id, jsonb_array_elements_text(t.predecessors)::text
     FROM task t WHERE t.assignment_id = target
   ),
-  walk(root, node, path) AS (
-    SELECT task_id, dep, ARRAY[task_id, dep] FROM edges
+  walk(node, path, closed) AS (
+    -- Seed: each edge is the first step of a walk from its owner.
+    SELECT task_id, ARRAY[task_id, dep], (dep = task_id)
+    FROM edges
     UNION ALL
-    SELECT w.root, e.dep, w.path || e.dep
-    FROM walk w JOIN edges e ON e.task_id = w.node
-    WHERE NOT (e.dep = ANY(w.path))
+    SELECT e.dep,
+           w.path || e.dep,
+           (e.dep = ANY(w.path))   -- true: this edge returns to a visited node
+    FROM walk w
+    JOIN edges e ON e.task_id = w.node
+    -- Stop expanding once this branch has closed, or when the path is long
+    -- enough that it can only be a runaway loop.
+    WHERE NOT w.closed AND array_length(w.path, 1) < 1000
   )
-  SELECT EXISTS (SELECT 1 FROM walk WHERE root = node) INTO cyclic;
+  SELECT EXISTS (SELECT 1 FROM walk WHERE closed) INTO cyclic;
 
   IF cyclic THEN
     RAISE EXCEPTION 'Dependency graph must be acyclic' USING ERRCODE='23514';

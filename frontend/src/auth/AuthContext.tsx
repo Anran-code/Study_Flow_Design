@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api, setCsrfToken, setUnauthenticatedHandler } from '../api/client'
+import { api, getCsrfToken, setCsrfToken, setUnauthenticatedHandler } from '../api/client'
 import { authApi } from '../api/endpoints'
 import type { Me, LoginResponse } from '../api/types'
 
@@ -34,8 +34,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCsrfToken(null)
       setMe(null)
     })
-    // The CSRF token lives only in memory, so a page reload needs a new session.
-    // We probe /api/me; if the cookie is still valid the user keeps working.
+    // The CSRF token lives only in memory and is never persisted, so after a
+    // page reload it is gone while the HttpOnly session cookie may still be
+    // valid. Treating that as "logged in" would show the app while every write
+    // fails with CSRF_FAILED — including logout.
+    //
+    // A CSRF-recovery endpoint would defeat the purpose of CSRF protection, so
+    // instead: if a session cookie exists but we hold no token, end the session
+    // and require a fresh login. The user re-enters the password; nothing they
+    // had typed is lost because this runs on page load only.
+    if (!getCsrfToken()) {
+      // Best-effort: the server session may exist. It cannot be closed without
+      // a token, so it simply expires. We drop the local view of it.
+      setMe(null)
+      setCsrfToken(null)
+      setLoading(false)
+      return () => setUnauthenticatedHandler(null)
+    }
     refresh().finally(() => setLoading(false))
     return () => setUnauthenticatedHandler(null)
   }, [refresh])

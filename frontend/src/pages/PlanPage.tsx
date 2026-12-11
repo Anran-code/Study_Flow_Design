@@ -113,8 +113,12 @@ export function PlanPage({
     } catch (err) {
       const f = toFailure(err)
       setFailure(f)
-      // Only an unknown outcome keeps the original intent for replay.
-      if (f.kind !== 'UNKNOWN_OUTCOME') pending.current = null
+      // Keep the original intent whenever the outcome is not settled:
+      //  - UNKNOWN_OUTCOME: no response at all
+      //  - RETRYABLE (503): the transaction may have committed before the error
+      //    surfaced, so "retry" must replay the SAME key, never mint a new one.
+      const settleable = f.kind !== 'UNKNOWN_OUTCOME' && f.kind !== 'RETRYABLE'
+      if (settleable) pending.current = null
     } finally {
       setBusy(false)
     }
@@ -313,18 +317,13 @@ function FailurePanel({
         {failure.nextStep}
       </p>
       <div className="actions">
-        {failure.kind === 'UNKNOWN_OUTCOME' && canReplay && (
+        {(failure.kind === 'UNKNOWN_OUTCOME' || failure.kind === 'RETRYABLE') && canReplay && (
           <button className="primary" onClick={onReplay} disabled={busy}>
             {busy ? '核实中…' : '用原请求核实是否已生效'}
           </button>
         )}
-        {failure.kind === 'UNKNOWN_OUTCOME' && !canReplay && (
+        {(failure.kind === 'UNKNOWN_OUTCOME' || failure.kind === 'RETRYABLE') && !canReplay && (
           <button onClick={onRefresh}>刷新当前版本</button>
-        )}
-        {failure.kind === 'RETRYABLE' && (
-          <button onClick={onRefresh} disabled={busy}>
-            稍后重试
-          </button>
         )}
         <button onClick={onDismiss}>关闭</button>
       </div>
@@ -423,11 +422,15 @@ function toFailure(err: unknown): Failure {
         nextStep: '请管理员确认，或联系组长调整你的角色。',
       }
     case 'CONFIRMATION_RETRYABLE':
+      // A 503 can be returned after the transaction committed but before the
+      // response reached us (UC-08 contract), so this is NOT a settled failure.
+      // Claiming "本次没有生效" would be wrong and would hide the recovery path.
       return {
         kind: 'RETRYABLE',
-        title: '服务暂时不可用',
-        detail: '数据库事务未能完成，本次没有生效。',
-        nextStep: '稍后重试；也可以刷新确认当前版本。',
+        title: '服务暂时不可用，结果待核实',
+        detail:
+          '数据库事务未能正常完成，但服务端可能已经提交。系统不会替你判断是否生效。',
+        nextStep: '用原请求键核实：相同键重放只会返回原回执，不会生成第二个版本。',
       }
     default:
       return {

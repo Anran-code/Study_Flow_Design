@@ -41,7 +41,13 @@ def _iso(value):
 
 
 def _require_manager(c, actor, wid):
-    w = scope(c, actor, wid)
+    """Manager check that reads the role under the workspace lock.
+
+    Callers must already hold the workspace lock (scope(..., lock=True)).
+    Checking before taking the lock lets a role revocation that commits while
+    this transaction waits for the lock go unnoticed, so the role is re-read
+    here rather than accepted from an earlier lookup.
+    """
     m = c.execute('SELECT role FROM membership WHERE workspace_id=%s AND person_id=%s', (wid, actor)).fetchone()
     if not m or m['role'] not in MANAGER_ROLES:
         raise DomainError('FORBIDDEN', 403)
@@ -51,6 +57,24 @@ def _require_manager(c, actor, wid):
 def _require_member(c, actor, wid, pid):
     if not c.execute('SELECT 1 FROM membership WHERE workspace_id=%s AND person_id=%s', (wid, pid)).fetchone():
         raise DomainError('INVALID_REQUEST', 422, [{'field': 'personId', 'type': 'not_a_member'}])
+
+
+def _role(c, actor, wid):
+    m = c.execute('SELECT role FROM membership WHERE workspace_id=%s AND person_id=%s', (wid, actor)).fetchone()
+    return m['role'] if m else None
+
+
+def _require_task_authority(c, actor, wid, task_row, action='modify'):
+    """A member may only act on their own task; a manager may act on any.
+
+    This is the rule from 用户角色与权限口径: 普通成员只能更新本人任务允许的字段.
+    Callers must hold the assignment lock so the role cannot change underneath.
+    """
+    role = _role(c, actor, wid)
+    if role in MANAGER_ROLES:
+        return
+    if task_row['person_id'] != actor:
+        raise DomainError('FORBIDDEN', 403, {'hint': f'Only the assignee or a manager may {action} this task'})
 
 
 # ------------------------------------------------------------------ assignment --
@@ -81,8 +105,8 @@ def _assignment(a):
 
 
 def update_assignment(c, actor, wid, aid, body):
-    _require_manager(c, actor, wid)
     a = scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     # Title/description are not planning input; a deadline change is.
     planning_changed = body.deadline is not None and body.deadline != a['deadline']
     c.execute(
@@ -150,8 +174,8 @@ def update_requirement(c, actor, wid, aid, rid, body):
 
 
 def confirm_requirement(c, actor, wid, aid, rid, confirmed):
-    _require_manager(c, actor, wid)
     scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     row = c.execute('SELECT * FROM requirement WHERE id=%s AND assignment_id=%s', (rid, aid)).fetchone()
     if not row:
         raise DomainError('NOT_FOUND', 404)
@@ -170,8 +194,8 @@ def confirm_requirement(c, actor, wid, aid, rid, confirmed):
 
 
 def delete_requirement(c, actor, wid, aid, rid):
-    _require_manager(c, actor, wid)
     scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     if c.execute('SELECT 1 FROM task_requirement WHERE requirement_id=%s', (rid,)).fetchone():
         raise DomainError('REQUIREMENT_IN_USE', 409)
     deleted = c.execute('DELETE FROM requirement WHERE id=%s AND assignment_id=%s', (rid, aid)).rowcount
@@ -274,6 +298,8 @@ def update_task(c, actor, wid, aid, tid, body):
     row = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
     if not row:
         raise DomainError('NOT_FOUND', 404)
+    # A member may only edit their own task; managers may edit any (BR-01).
+    _require_task_authority(c, actor, wid, row, 'modify')
     if body.personId is not None:
         _require_member(c, actor, wid, body.personId)
     predecessors = row['predecessors'] if body.predecessors is None else body.predecessors
@@ -320,8 +346,8 @@ def _load_task(c, aid, tid):
 
 
 def delete_task(c, actor, wid, aid, tid):
-    _require_manager(c, actor, wid)
     scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     dependents = c.execute(
         "SELECT id FROM task WHERE assignment_id=%s AND predecessors @> %s::jsonb", (aid, Jsonb([tid]))
     ).fetchall()
@@ -339,9 +365,7 @@ def delete_task(c, actor, wid, aid, tid):
 def set_task_state(c, actor, wid, aid, tid, body):
     """BR-09 state machine. Only a manager may accept; reopening needs a reason."""
     scope(c, actor, wid, aid, lock=True)
-    role = c.execute(
-        'SELECT role FROM membership WHERE workspace_id=%s AND person_id=%s', (wid, actor)
-    ).fetchone()['role']
+    role = _role(c, actor, wid)
     row = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
     if not row:
         raise DomainError('NOT_FOUND', 404)
@@ -349,6 +373,11 @@ def set_task_state(c, actor, wid, aid, tid, body):
     current, target = row['state'], body.state
     is_manager = role in MANAGER_ROLES
     is_owner = row['person_id'] == actor
+
+    # A member may only move their own task. Acceptance and reopening are
+    # manager-only actions checked separately below.
+    if not is_manager and not is_owner:
+        raise DomainError('FORBIDDEN', 403, {'hint': 'Only the assignee or a manager may change task state'})
 
     allowed = {
         'TODO': {'IN_PROGRESS'},
@@ -393,6 +422,7 @@ def set_task_blocked(c, actor, wid, aid, tid, body):
     row = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
     if not row:
         raise DomainError('NOT_FOUND', 404)
+    _require_task_authority(c, actor, wid, row, 'block')
     if body.blocked and not (body.reason and body.reason.strip()):
         raise DomainError('INVALID_REQUEST', 422, [{'field': 'reason', 'type': 'required_when_blocked'}])
     c.execute(
@@ -463,8 +493,8 @@ def _load_evidence(c, aid, eid):
 
 
 def verify_evidence(c, actor, wid, aid, eid, verified):
-    _require_manager(c, actor, wid)
     scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     if not c.execute('SELECT 1 FROM evidence WHERE id=%s AND assignment_id=%s', (eid, aid)).fetchone():
         raise DomainError('NOT_FOUND', 404)
     if verified:
@@ -475,8 +505,8 @@ def verify_evidence(c, actor, wid, aid, eid, verified):
 
 
 def delete_evidence(c, actor, wid, aid, eid):
-    _require_manager(c, actor, wid)
     scope(c, actor, wid, aid, lock=True)
+    _require_manager(c, actor, wid)
     deleted = c.execute('DELETE FROM evidence WHERE id=%s AND assignment_id=%s', (eid, aid)).rowcount
     if not deleted:
         raise DomainError('NOT_FOUND', 404)

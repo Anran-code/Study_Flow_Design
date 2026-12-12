@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>U01 实验记录台</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #e3e6ea; --text: #1c2430;
+    --muted: #6b7684; --accent: #2f6fed; --ok: #1f8a4c; --ok-bg: #e9f7ee;
+    --warn: #9a6b00; --warn-bg: #fdf4dc; --err: #b42318; --err-bg: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
+  button {
+    font: inherit; border: 1px solid var(--line); background: #fff; color: var(--text);
+    border-radius: 6px; padding: 7px 16px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: #c2c8d0; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.go { background: var(--ok); border-color: var(--ok); color: #fff; }
+  button.stop { background: var(--err); border-color: var(--err); color: #fff; }
+  input, select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .timer {
+    font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums;
+    letter-spacing: 1px; padding: 8px 0;
+  }
+  .timer.idle { color: var(--muted); }
+  .timer.running { color: var(--ok); }
+  .badge { display: inline-block; padding: 3px 11px; border-radius: 12px; font-size: 12px; }
+  .badge.a { background: #e8f0ff; color: var(--accent); }
+  .badge.b { background: var(--ok-bg); color: var(--ok); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+  thead th { font-size: 12px; color: var(--muted); background: #fafbfc; }
+  .alert { border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+  .alert-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bfe3cb; }
+  .alert-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #f0dca4; }
+  .alert-err { background: var(--err-bg); color: var(--err); border: 1px solid #f5c2bd; }
+  .grid-answer { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+  .day-check { border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; font-size: 12px; }
+  .day-check .day { font-weight: 600; margin-bottom: 6px; }
+  .day-check .expect { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+  .day-check label { display: block; text-align: left; font-size: 11px; margin: 2px 0; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  .tiny { font-size: 11px; }
+  .step-num {
+    display: inline-flex; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: #fff; align-items: center; justify-content: center;
+    font-size: 12px; margin-right: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>V2-U01 实验记录台</h1>
+  <p class="muted">每记录一位参与者，会自动追加到 CSV。你只需要点按钮，不用手写表格。</p>
+
+  <div id="notice"></div>
+
+  <!-- Step 1: participant -->
+  <div class="card">
+    <h2><span class="step-num">1</span>参与者信息</h2>
+    <div class="row">
+      <label>参与者编号
+        <input id="pid" placeholder="P01" style="width:90px" />
+      </label>
+      <label>先后顺序
+        <select id="order">
+          <option value="A-B">先逐日(A) → 后批量(B)</option>
+          <option value="B-A">先批量(B) → 后逐日(A)</option>
+        </select>
+      </label>
+      <label>是否本组成员
+        <select id="internal">
+          <option value="否">否（外部参与者）</option>
+          <option value="是">是（本组）</option>
+        </select>
+      </label>
+      <label>备注
+        <input id="note" placeholder="可选，例如：卡在周四" style="width:220px" />
+      </label>
+    </div>
+    <p class="tiny muted" style="margin:10px 0 0">
+      编号建议按 P01、P02… 递增。顺序建议奇数号先 A、偶数号先 B（页面会自动提示）。
+    </p>
+  </div>
+
+  <!-- Step 2: timer -->
+  <div class="card">
+    <h2><span class="step-num">2</span>计时</h2>
+    <div id="phaseLabel" class="badge a">当前：逐日填写（A）</div>
+    <div id="timer" class="timer idle">00:00.0</div>
+    <div class="row">
+      <button id="startBtn" class="go">开始计时</button>
+      <button id="stopBtn" class="stop" disabled>停止并记录本轮</button>
+      <button id="undoBtn" disabled>撤销上一轮</button>
+    </div>
+    <p class="tiny muted" style="margin:10px 0 0">
+      开始 = 参与者说「开始」；停止 = 点下保存并看到成功提示。中途卡住不要停表。
+    </p>
+  </div>
+
+  <!-- Step 3: scoring -->
+  <div class="card">
+    <h2><span class="step-num">3</span>判分（本轮填完后勾选正确的天）</h2>
+    <p class="tiny muted">默认全部正确。哪一天填错了，就取消勾选那一天的「正确」。</p>
+    <div id="scoreGrid" class="grid-answer"></div>
+    <div class="row" style="margin-top:12px">
+      <label>本轮是否完成
+        <select id="completed">
+          <option value="是">是</option>
+          <option value="否">否（中途放弃，也要记录）</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <!-- Step 4: single-day fix -->
+  <div class="card">
+    <h2><span class="step-num">4</span>单日修正（可选，最后一轮后做一次）</h2>
+    <p class="tiny muted">任务：把周六从 09:00–12:00 改成 10:00–12:00。单独计时。</p>
+    <div class="row">
+      <button id="fixStart" class="go">开始修正计时</button>
+      <span id="fixResult" class="mono muted">未记录</span>
+    </div>
+  </div>
+
+  <!-- Records -->
+  <div class="card">
+    <h2>已记录的数据（<span id="count">0</span> 条）</h2>
+    <div style="max-height:320px; overflow:auto">
+      <table id="records">
+        <thead>
+          <tr>
+            <th>编号</th><th>顺序</th><th>方式</th><th>耗时(s)</th>
+            <th>正确?</th><th>误填</th><th>完成?</th><th>单日修正(s)</th><th>本组?</th><th>备注</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="exportBtn" class="primary">导出 CSV</button>
+      <button id="copyBtn">复制 CSV 到剪贴板</button>
+      <button id="clearBtn">清空全部数据</button>
+    </div>
+    <p class="tiny muted" style="margin:10px 0 0">
+      数据同时保存在浏览器本地，刷新不会丢。建议每做完一位就点「导出 CSV」存一份。
+    </p>
+  </div>
+
+  <!-- Summary -->
+  <div class="card">
+    <h2>达标判断</h2>
+    <div id="summary" class="muted">还没有数据。</div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Standard answer from the task sheet. Each day: expected windows.
+  // null means "explicitly no time" (must not be left as unknown).
+  const DAYS = [
+    { key: 'mon', label: '周一', expect: '19:00–21:00', kind: 'normal' },
+    { key: 'tue', label: '周二', expect: '19:00–21:00', kind: 'normal' },
+    { key: 'wed', label: '周三', expect: '19:00–21:00', kind: 'normal' },
+    { key: 'thu', label: '周四', expect: '明确无空', kind: 'none' },
+    { key: 'fri', label: '周五', expect: '19:00–22:00', kind: 'normal' },
+    { key: 'sat', label: '周六', expect: '09:00–12:00', kind: 'normal' },
+    { key: 'sun', label: '周日', expect: '09:00–12:00', kind: 'normal' },
+  ];
+
+  const STORAGE_KEY = 'studyflow-u01-records';
+  let records = load();
+  let timer = { running: false, startedAt: 0, phase: null, participant: null };
+  let rafId = null;
+  let fixTimer = { running: false, startedAt: 0, value: null };
+
+  const $ = (id) => document.getElementById(id);
+
+  function load() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  }
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  }
+
+  function notice(message, kind = 'ok') {
+    const el = $('notice');
+    el.innerHTML = message ? `<div class="alert alert-${kind}">${message}</div>` : '';
+  }
+
+  // Which phase comes next for this participant, based on order and rounds done.
+  function nextPhase() {
+    const pid = $('pid').value.trim();
+    const order = $('order').value;
+    const done = records.filter((r) => r.participantId === pid);
+    const [first, second] = order.split('-');
+    if (done.some((r) => r.phase === second)) return null;
+    if (done.some((r) => r.phase === first)) return second;
+    return first;
+  }
+
+  function refreshPhaseLabel() {
+    const phase = nextPhase();
+    const badge = $('phaseLabel');
+    if (!phase) {
+      badge.textContent = '当前：两轮都已完成';
+      badge.className = 'badge b';
+      $('startBtn').disabled = true;
+      return;
+    }
+    badge.textContent = phase === 'A' ? '当前：逐日填写（A）' : '当前：批量填写（B）';
+    badge.className = 'badge ' + (phase === 'A' ? 'a' : 'b');
+    $('startBtn').disabled = timer.running;
+  }
+
+  function fmt(ms) {
+    const total = ms / 1000;
+    const m = Math.floor(total / 60);
+    const s = total - m * 60;
+    return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
+  }
+
+  function tick() {
+    if (!timer.running) return;
+    $('timer').textContent = fmt(Date.now() - timer.startedAt);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  $('startBtn').addEventListener('click', () => {
+    const pid = $('pid').value.trim();
+    if (!pid) {
+      notice('请先填写参与者编号（例如 P01）', 'err');
+      return;
+    }
+    if (records.some((r) => r.participantId === pid) && !records.some((r) => r.participantId === pid && !r.completed)) {
+      // allow continuing the same participant for the second round
+    }
+    const phase = nextPhase();
+    if (!phase) {
+      notice('这位参与者的两轮都已完成。', 'warn');
+      return;
+    }
+    notice('');
+    timer = { running: true, startedAt: Date.now(), phase, participant: pid };
+    $('timer').className = 'timer running';
+    $('startBtn').disabled = true;
+    $('stopBtn').disabled = false;
+    resetScoreGrid();
+    tick();
+  });
+
+  $('stopBtn').addEventListener('click', () => {
+    if (!timer.running) return;
+    const elapsedMs = Date.now() - timer.startedAt;
+    cancelAnimationFrame(rafId);
+    timer.running = false;
+
+    const wrongDays = DAYS.filter((d) => !$('chk-' + d.key).checked).map((d) => d.key);
+    const completed = $('completed').value === '是';
+
+    records.push({
+      participantId: timer.participant,
+      order: $('order').value,
+      phase: timer.phase,
+      durationSeconds: Number((elapsedMs / 1000).toFixed(1)),
+      correct: wrongDays.length === 0 && completed,
+      wrongDayCount: wrongDays.length,
+      wrongDays: wrongDays.join('|'),
+      completed,
+      internal: $('internal').value,
+      note: $('note').value.trim(),
+      recordedAt: new Date().toISOString(),
+    });
+    save();
+    render();
+
+    $('timer').textContent = fmt(elapsedMs);
+    $('timer').className = 'timer idle';
+    $('startBtn').disabled = false;
+    $('stopBtn').disabled = true;
+    $('undoBtn').disabled = false;
+    notice(`已记录：${timer.participant} · ${timer.phase === 'A' ? '逐日' : '批量'} · ${(elapsedMs / 1000).toFixed(1)} 秒`, 'ok');
+    timer.phase = null;
+    refreshPhaseLabel();
+  });
+
+  $('undoBtn').addEventListener('click', () => {
+    if (records.length === 0) return;
+    records.pop();
+    save();
+    render();
+    notice('已撤销最后一条记录。', 'warn');
+    refreshPhaseLabel();
+  });
+
+  function resetScoreGrid() {
+    DAYS.forEach((d) => {
+      const el = $('chk-' + d.key);
+      if (el) el.checked = true;
+    });
+    $('completed').value = '是';
+  }
+
+  function buildScoreGrid() {
+    const grid = $('scoreGrid');
+    grid.innerHTML = '';
+    DAYS.forEach((d) => {
+      const div = document.createElement('div');
+      div.className = 'day-check';
+      div.innerHTML = `
+        <div class="day">${d.label}</div>
+        <div class="expect">${d.expect}</div>
+        <label><input type="checkbox" id="chk-${d.key}" checked /> 正确</label>
+      `;
+      grid.appendChild(div);
+    });
+  }
+
+  // ---- single-day fix timer ----
+  $('fixStart').addEventListener('click', () => {
+    if (!fixTimer.running) {
+      fixTimer = { running: true, startedAt: Date.now(), value: null };
+      $('fixStart').textContent = '停止修正计时';
+      $('fixStart').className = 'stop';
+      $('fixResult').textContent = '计时中…';
+      return;
+    }
+    const ms = Date.now() - fixTimer.startedAt;
+    fixTimer.running = false;
+    $('fixStart').textContent = '开始修正计时';
+    $('fixStart').className = 'go';
+    const seconds = Number((ms / 1000).toFixed(1));
+    $('fixResult').textContent = `${seconds} 秒`;
+    // attach to the most recent record of the current participant
+    const pid = $('pid').value.trim();
+    const last = [...records].reverse().find((r) => r.participantId === pid);
+    if (last) {
+      last.singleDayFixSeconds = seconds;
+      save();
+      render();
+    }
+  });
+
+  function render() {
+    const tbody = $('records').querySelector('tbody');
+    tbody.innerHTML = records
+      .map(
+        (r) => `<tr>
+          <td class="mono">${r.participantId}</td>
+          <td>${r.order}</td>
+          <td>${r.phase === 'A' ? '逐日' : '批量'}</td>
+          <td class="mono">${r.durationSeconds}</td>
+          <td>${r.correct ? '✓' : '✗'}</td>
+          <td>${r.wrongDayCount}</td>
+          <td>${r.completed ? '是' : '否'}</td>
+          <td class="mono">${r.singleDayFixSeconds ?? ''}</td>
+          <td>${r.internal}</td>
+          <td>${r.note || ''}</td>
+        </tr>`,
+      )
+      .join('');
+    $('count').textContent = records.length;
+    $('undoBtn').disabled = records.length === 0;
+    renderSummary();
+    refreshPhaseLabel();
+  }
+
+  function median(values) {
+    if (values.length === 0) return null;
+    const s = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  function renderSummary() {
+    const el = $('summary');
+    if (records.length === 0) {
+      el.textContent = '还没有数据。';
+      return;
+    }
+    const participants = [...new Set(records.map((r) => r.participantId))];
+    const bothCorrect = participants.filter((p) => {
+      const rs = records.filter((r) => r.participantId === p);
+      const a = rs.find((r) => r.phase === 'A');
+      const b = rs.find((r) => r.phase === 'B');
+      return a && b && a.correct && b.correct;
+    });
+
+    // Paired reduction: only for participants with BOTH rounds completed.
+    const reductions = [];
+    participants.forEach((p) => {
+      const rs = records.filter((r) => r.participantId === p);
+      const a = rs.find((r) => r.phase === 'A');
+      const b = rs.find((r) => r.phase === 'B');
+      if (a && b && a.durationSeconds > 0) {
+        reductions.push(((a.durationSeconds - b.durationSeconds) / a.durationSeconds) * 100);
+      }
+    });
+    const medReduction = median(reductions);
+
+    const correctA = participants.filter((p) => records.find((r) => r.participantId === p && r.phase === 'A')?.correct).length;
+    const correctB = participants.filter((p) => records.find((r) => r.participantId === p && r.phase === 'B')?.correct).length;
+
+    const fixes = records.filter((r) => typeof r.singleDayFixSeconds === 'number').map((r) => r.singleDayFixSeconds);
+    const medFix = median(fixes);
+
+    const rows = [
+      ['参与者总数', participants.length, '目标 ≥6'],
+      ['两轮都正确完成', bothCorrect.length, '目标 ≥5'],
+      ['配对耗时降幅中位数', medReduction === null ? '—' : medReduction.toFixed(1) + '%', '目标 ≥30%'],
+      ['逐日(A)正确人数', correctA, ''],
+      ['批量(B)正确人数', correctB, '不低于 A'],
+      ['单日修正中位数', medFix === null ? '—' : medFix + ' 秒', '目标 ≤30 秒'],
+    ];
+
+    el.innerHTML = `<table><tbody>${rows
+      .map(([k, v, t]) => `<tr><td>${k}</td><td class="mono"><strong>${v}</strong></td><td class="muted tiny">${t}</td></tr>`)
+      .join('')}</tbody></table>
+      <p class="tiny muted" style="margin:10px 0 0">
+        配对降幅只统计两轮都完成的参与者。未完成的人单独列出，不从总数中删除。
+      </p>`;
+  }
+
+  // ---- export ----
+  const HEADERS = [
+    'participantId', 'order', 'phase', 'durationSeconds', 'correct',
+    'wrongDayCount', 'wrongDays', 'completed', 'singleDayFixSeconds',
+    'internal', 'note', 'recordedAt',
+  ];
+
+  function toCsv() {
+    const esc = (v) => {
+      const s = v === undefined || v === null ? '' : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [HEADERS.join(',')];
+    records.forEach((r) => lines.push(HEADERS.map((h) => esc(r[h])).join(',')));
+    return lines.join('\n');
+  }
+
+  $('exportBtn').addEventListener('click', () => {
+    if (records.length === 0) {
+      notice('还没有数据可导出。', 'warn');
+      return;
+    }
+    const blob = new Blob(['\uFEFF' + toCsv()], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `U01_records_${stamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notice('CSV 已下载。请存到 evidence/usability/ 目录。', 'ok');
+  });
+
+  $('copyBtn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(toCsv());
+      notice('CSV 已复制到剪贴板，可直接粘贴进 Excel。', 'ok');
+    } catch {
+      notice('复制失败，请用「导出 CSV」。', 'err');
+    }
+  });
+
+  $('clearBtn').addEventListener('click', () => {
+    if (!confirm('确定清空全部已记录数据？这个操作不能撤销。建议先导出 CSV。')) return;
+    records = [];
+    save();
+    render();
+    notice('已清空。', 'warn');
+  });
+
+  // Auto-suggest order by participant number parity (odd -> A first).
+  $('pid').addEventListener('input', () => {
+    const m = $('pid').value.trim().match(/(\d+)/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      $('order').value = n % 2 === 1 ? 'A-B' : 'B-A';
+    }
+    refreshPhaseLabel();
+  });
+  $('order').addEventListener('change', refreshPhaseLabel);
+
+  buildScoreGrid();
+  render();
+})();
+</script>
+</body>
+</html>

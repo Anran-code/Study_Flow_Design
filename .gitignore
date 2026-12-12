@@ -8,6 +8,8 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+# pytest creates these when it cannot write .pytest_cache (locked by a sandbox/AV)
+pytest-cache-files-*/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -16,6 +18,8 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/.npm-cache/
+frontend/*.tsbuildinfo
 coverage/
 # Local runtime data
 .DS_Store
@@ -26,3 +30,7 @@ Thumbs.db
 .data/
 tmp/
 # Keep evidence and dependency lockfiles under version control deliberately.
+# Scratch output from debugging and one-off preview captures is not evidence.
+evidence/usability/debug-*.png
+evidence/usability/*-preview.png
+.data/

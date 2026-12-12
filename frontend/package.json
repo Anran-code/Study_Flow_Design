@@ -1,0 +1,26 @@
+{
+  "name": "studyflow-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "StudyFlow Part III prototype UI (D-01/D-02). Consumes the real FastAPI backend; no mock in the demo path.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1"
+  }
+}

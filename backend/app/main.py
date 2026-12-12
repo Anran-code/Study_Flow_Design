@@ -7,7 +7,9 @@ import psycopg
 from .db import transaction
 from .contracts import DomainError,Login,Confirm,AvailabilityUpdate,RoleChange
 from .security import password_valid,token_hash,session_actor,scope
-from . import availability,plans
+from . import availability,plans,collaboration as co
+from .collaboration_contracts import (AssignmentUpdate,RequirementCreate,RequirementUpdate,RequirementConfirm,
+    TaskCreate,TaskUpdate,TaskStateChange,TaskBlock,EvidenceCreate,EvidenceVerify)
 
 app=FastAPI(title='StudyFlow API',version='0.1.0',description='Yong foundation, availability and confirmation; planning and collaboration integrate separately.')
 
@@ -120,3 +122,67 @@ def team_availability(wid:str,aid:str,user=Depends(actor)):
             data['busyIntervals']=c.execute('SELECT greatest(start_at,%s) AS start_at,least(end_at,%s) AS end_at FROM reservation WHERE person_id=%s AND start_at<%s AND end_at>%s ORDER BY start_at',(lower,upper,person,upper,lower)).fetchall()
             result.append(data)
         return {'members':result}
+
+# ---- D-01 collaboration module (董泽福): requirements, tasks, evidence, coverage ----
+
+@app.get('/api/workspaces/{wid}/assignments')
+def list_assignments(wid:str,user=Depends(actor)):
+    with transaction() as c:return co.list_assignments(c,user,wid)
+@app.get('/api/workspaces/{wid}/assignments/{aid}')
+def get_assignment(wid:str,aid:str,user=Depends(actor)):
+    with transaction() as c:return co.get_assignment(c,user,wid,aid)
+@app.patch('/api/workspaces/{wid}/assignments/{aid}')
+def patch_assignment(wid:str,aid:str,body:AssignmentUpdate,user=Depends(actor)):
+    with transaction() as c:return co.update_assignment(c,user,wid,aid,body)
+
+@app.get('/api/workspaces/{wid}/assignments/{aid}/requirements')
+def list_requirements(wid:str,aid:str,user=Depends(actor)):
+    with transaction() as c:return co.list_requirements(c,user,wid,aid)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/requirements',status_code=201)
+def create_requirement(wid:str,aid:str,body:RequirementCreate,user=Depends(actor)):
+    with transaction() as c:return co.create_requirement(c,user,wid,aid,body,str(uuid.uuid4()))
+@app.patch('/api/workspaces/{wid}/assignments/{aid}/requirements/{rid}')
+def update_requirement(wid:str,aid:str,rid:str,body:RequirementUpdate,user=Depends(actor)):
+    with transaction() as c:return co.update_requirement(c,user,wid,aid,rid,body)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/requirements/{rid}/confirmation')
+def confirm_requirement(wid:str,aid:str,rid:str,body:RequirementConfirm,user=Depends(actor)):
+    with transaction() as c:return co.confirm_requirement(c,user,wid,aid,rid,body.confirmed)
+@app.delete('/api/workspaces/{wid}/assignments/{aid}/requirements/{rid}')
+def delete_requirement(wid:str,aid:str,rid:str,user=Depends(actor)):
+    with transaction() as c:return co.delete_requirement(c,user,wid,aid,rid)
+
+@app.get('/api/workspaces/{wid}/assignments/{aid}/tasks')
+def list_tasks(wid:str,aid:str,user=Depends(actor)):
+    with transaction() as c:return co.list_tasks(c,user,wid,aid)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/tasks',status_code=201)
+def create_task(wid:str,aid:str,body:TaskCreate,user=Depends(actor)):
+    with transaction() as c:return co.create_task(c,user,wid,aid,body,str(uuid.uuid4()))
+@app.patch('/api/workspaces/{wid}/assignments/{aid}/tasks/{tid}')
+def update_task(wid:str,aid:str,tid:str,body:TaskUpdate,user=Depends(actor)):
+    with transaction() as c:return co.update_task(c,user,wid,aid,tid,body)
+@app.delete('/api/workspaces/{wid}/assignments/{aid}/tasks/{tid}')
+def delete_task(wid:str,aid:str,tid:str,user=Depends(actor)):
+    with transaction() as c:return co.delete_task(c,user,wid,aid,tid)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/tasks/{tid}/state')
+def task_state(wid:str,aid:str,tid:str,body:TaskStateChange,user=Depends(actor)):
+    with transaction() as c:return co.set_task_state(c,user,wid,aid,tid,body)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/tasks/{tid}/block')
+def task_block(wid:str,aid:str,tid:str,body:TaskBlock,user=Depends(actor)):
+    with transaction() as c:return co.set_task_blocked(c,user,wid,aid,tid,body)
+
+@app.get('/api/workspaces/{wid}/assignments/{aid}/evidence')
+def list_evidence(wid:str,aid:str,user=Depends(actor)):
+    with transaction() as c:return co.list_evidence(c,user,wid,aid)
+@app.post('/api/workspaces/{wid}/assignments/{aid}/evidence',status_code=201)
+def create_evidence(wid:str,aid:str,body:EvidenceCreate,user=Depends(actor)):
+    with transaction() as c:return co.create_evidence(c,user,wid,aid,body,str(uuid.uuid4()))
+@app.post('/api/workspaces/{wid}/assignments/{aid}/evidence/{eid}/verification')
+def verify_evidence(wid:str,aid:str,eid:str,body:EvidenceVerify,user=Depends(actor)):
+    with transaction() as c:return co.verify_evidence(c,user,wid,aid,eid,body.verified)
+@app.delete('/api/workspaces/{wid}/assignments/{aid}/evidence/{eid}')
+def delete_evidence(wid:str,aid:str,eid:str,user=Depends(actor)):
+    with transaction() as c:return co.delete_evidence(c,user,wid,aid,eid)
+
+@app.get('/api/workspaces/{wid}/assignments/{aid}/coverage')
+def coverage(wid:str,aid:str,user=Depends(actor)):
+    with transaction() as c:return co.coverage(c,user,wid,aid)

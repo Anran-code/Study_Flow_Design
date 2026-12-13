@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // vite.config.ts reads process.env, so the Node globals must be typed.
+    // Without this a clean `npm ci && npm run build` fails with TS2580.
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts"]
+}

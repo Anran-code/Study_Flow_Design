@@ -4,7 +4,7 @@
 
 StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、成员可用时间、排程草案、人工确认的正式计划和交付证据连接起来。本阶段将已有需求与设计做成可运行原型，通过实验判断关键设计是否成立。
 
-**当前状态：2026-12-03 已完成资料迁移及雍致鸣负责的后端首版实现，运行方式见[后端README](backend/README.md)，功能与验证边界见[个人交接](docs/雍致鸣_实现交接.md)。** 历史图源生成脚本只用于生成文档，不能当作已完成的系统。本文及 docs/ 是 Part III 的当前计划；design/ 是从 Part II 最终整合包复制的可继续编辑的设计起点。
+**当前状态：2026-12-05 前端已建成并接入真实 API，协作模块（要求/任务/依赖/证据/覆盖）已实现并通过 28 项端到端检查。** 运行方式见[后端README](backend/README.md)与[前端 README](frontend/README.md)；功能与验证边界见[董泽福实现交接](docs/董泽福_实现交接.md)。排程草案生成仍由李一芃接入，当前草案为明确标注的种子夹具。历史图源生成脚本只用于生成文档，不能当作已完成的系统。
 
 ## 从这里开始
 
@@ -24,7 +24,7 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 | [references/assignment/](references/assignment/) | Assignment 1、2、3 正式要求 |
 | [references/repository-differences/](references/repository-differences/README.md) | 旧仓库正文与整合包不同的 14 个文件，供追溯 |
 | [docs/](docs/) | 本阶段实施、依赖、验证、提交和开发记录 |
-| backend/、frontend/、tests/、infra/、scripts/ | 代码、测试、部署与复现实验目录；后端已有实现，前端待董泽福接入 |
+| backend/、frontend/、tests/、infra/、scripts/ | 后端与前端已实现；排程与 AI 模块待李一芃接入 |
 | evidence/、presentation/、deliverables/ | 待产生的实验原始证据、本次演示资料、最终提交物 |
 
 ## 作业与时间

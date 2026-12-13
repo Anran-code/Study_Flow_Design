@@ -1,0 +1,195 @@
+import json
+import uuid
+from datetime import datetime, timezone, timedelta
+from psycopg.types.json import Jsonb
+from ..db import transaction
+from ..contracts import DomainError
+from ..security import scope
+from ..scheduling.rules import instant
+
+ACTIVE = ('QUEUED', 'RUNNING')
+QUEUE_LOCK = 2454326
+
+
+def jsonable(value):
+    return json.loads(json.dumps(value, default=lambda x: x.isoformat()))
+
+
+def reap(c):
+    c.execute("UPDATE planning_run SET status='TIMED_OUT',finished_at=clock_timestamp(),error=%s WHERE status IN ('QUEUED','RUNNING') AND deadline_at<=clock_timestamp()",(Jsonb({'code':'DEADLINE_EXCEEDED'}),))
+    c.execute("UPDATE planning_run SET status='FAILED',finished_at=clock_timestamp(),error=%s WHERE status='RUNNING' AND heartbeat_at<clock_timestamp()-interval '10 seconds'",(Jsonb({'code':'RUN_INTERRUPTED'}),))
+
+
+def snapshot(c, assignment, request, now):
+    aid, wid = assignment['id'], assignment['workspace_id']
+    tasks = c.execute('SELECT * FROM task WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    people = sorted({t['person_id'] for t in tasks})
+    calendars = {}
+    for pid in people:
+        cal = c.execute('SELECT * FROM calendar WHERE person_id=%s FOR UPDATE', (pid,)).fetchone()
+        if cal and c.execute('SELECT 1 FROM membership WHERE workspace_id=%s AND person_id=%s', (wid,pid)).fetchone():
+            calendars[pid] = cal
+    old = [{'taskId': x['task_id'], 'personId': x['person_id'], 'startAt': x['start_at'], 'endAt': x['end_at']}
+           for x in c.execute('SELECT * FROM plan_slot WHERE revision_id=%s ORDER BY task_id', (assignment['current_revision_id'],)).fetchall()]
+    # Only anonymous busy intervals are captured; never other assignment titles.
+    busy = [{'personId': x['person_id'], 'startAt': x['start_at'], 'endAt': x['end_at']}
+            for x in c.execute('SELECT person_id,start_at,end_at FROM reservation WHERE person_id=ANY(%s) AND assignment_id<>%s AND start_at<%s AND end_at>%s',
+                               (people,aid,request.planningBoundary.endAt,request.planningBoundary.startAt)).fetchall()]
+    boundary = request.planningBoundary.model_dump(mode='json')
+    if assignment.get('deadline'):
+        boundary['endAt'] = min(instant(boundary['endAt']), assignment['deadline']).isoformat()
+    requirements, unconfirmed = [], []
+    # Dong's optional migration is compatible; no dependency on his unmerged PR.
+    if c.execute("SELECT to_regclass('requirement') AS name").fetchone()['name']:
+        requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+        unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
+        requirements = [x for x in requirements if x['confirmed']]
+    return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'busy': busy,
+                     'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
+                     'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
+                     'inputVersion': assignment['input_version'], 'basePlanRevisionId': assignment['current_revision_id']})
+
+
+def run_view(r):
+    return {'runId': r['id'], 'status': r['status'], 'outcome': r['outcome'], 'error': r['error'],
+            'proposalId': r['proposal_id'], 'acceptedAt': r['accepted_at'], 'deadlineAt': r['deadline_at'],
+            'startedAt': r['started_at'], 'finishedAt': r['finished_at'], 'diagnostics': r['diagnostics']}
+
+
+def create(actor, wid, aid, body):
+    payload = body.model_dump(mode='json')
+    with transaction() as c:
+        reap(c)
+    with transaction() as c:
+        assignment = scope(c, actor, wid, aid, manager=True, lock=True)
+        previous = c.execute('SELECT * FROM planning_run WHERE actor_id=%s AND workspace_id=%s AND assignment_id=%s AND client_request_id=%s', (actor,wid,aid,body.clientRequestId)).fetchone()
+        if previous:
+            if previous['request'] != payload:
+                raise DomainError('REQUEST_ID_REUSED')
+            return run_view(previous)
+        now = datetime.now(timezone.utc)
+        if body.planningBoundary.endAt <= max(now,body.planningBoundary.startAt):
+            raise DomainError('CONSTRAINT_VIOLATION',422,{'violations':['INVALID_BOUNDARY']})
+        if body.basePlanRevisionId != assignment['current_revision_id']:
+            raise DomainError('STALE_PROPOSAL')
+        if (body.operation == 'REPLAN') != bool(assignment['current_revision_id']):
+            raise DomainError('CONSTRAINT_VIOLATION',422,{'violations':['INVALID_OPERATION']})
+        # One short admission lock makes queue/concurrency limits exact across processes.
+        c.execute('SELECT pg_advisory_xact_lock(%s)', (QUEUE_LOCK,))
+        if c.execute("SELECT 1 FROM planning_run WHERE actor_id=%s AND assignment_id=%s AND status IN ('QUEUED','RUNNING')", (actor,aid)).fetchone():
+            raise DomainError('PLANNING_ALREADY_ACTIVE')
+        if c.execute("SELECT count(*) AS n FROM planning_run WHERE status='QUEUED'").fetchone()['n'] >= 10:
+            raise DomainError('PLANNING_BUSY',429,{'retryAfterSeconds':2})
+        basis = snapshot(c,assignment,body,now)
+        rid, token = str(uuid.uuid4()), str(uuid.uuid4())
+        row = c.execute("INSERT INTO planning_run(id,actor_id,workspace_id,assignment_id,client_request_id,request,basis,basis_token,status,accepted_at,deadline_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,'QUEUED',%s,%s) RETURNING *",
+                        (rid,actor,wid,aid,body.clientRequestId,Jsonb(payload),Jsonb(basis),token,now,now+timedelta(seconds=60))).fetchone()
+        return run_view(row)
+
+
+def get_run(actor,wid,aid,rid,cancel=False):
+    with transaction() as c:
+        reap(c)
+    with transaction() as c:
+        scope(c,actor,wid,aid,manager=True,lock=cancel)
+        r = c.execute('SELECT * FROM planning_run WHERE id=%s AND assignment_id=%s FOR UPDATE', (rid,aid)).fetchone()
+        if not r:
+            raise DomainError('NOT_FOUND',404)
+        if cancel and r['status'] in ACTIVE:
+            r = c.execute("UPDATE planning_run SET status='CANCELLED',finished_at=clock_timestamp() WHERE id=%s RETURNING *", (rid,)).fetchone()
+        return run_view(r)
+
+
+def claim():
+    with transaction() as c:
+        c.execute('SELECT pg_advisory_xact_lock(%s)',(QUEUE_LOCK,))
+        reap(c)
+        if c.execute("SELECT count(*) AS n FROM planning_run WHERE status='RUNNING'").fetchone()['n'] >= 2:
+            return None
+        row = c.execute("SELECT id FROM planning_run WHERE status='QUEUED' ORDER BY accepted_at,id FOR UPDATE SKIP LOCKED LIMIT 1").fetchone()
+        if not row:
+            return None
+        return c.execute("UPDATE planning_run SET status='RUNNING',claim_token=%s,started_at=clock_timestamp(),heartbeat_at=clock_timestamp() WHERE id=%s RETURNING *", (str(uuid.uuid4()),row['id'])).fetchone()
+
+
+def guard(run, tool):
+    """One shared authorization boundary per fixed tool; not a model-controlled gateway."""
+    with transaction() as c:
+        scope(c,run['actor_id'],run['workspace_id'],run['assignment_id'],manager=True)
+        r = c.execute('SELECT status,claim_token,deadline_at FROM planning_run WHERE id=%s',(run['id'],)).fetchone()
+        if r['status'] != 'RUNNING' or r['claim_token'] != run['claim_token'] or r['deadline_at'] <= datetime.now(timezone.utc):
+            raise DomainError('RUN_NOT_ACTIVE')
+
+
+def heartbeat(run):
+    with transaction() as c:
+        reap(c)
+        return bool(c.execute("UPDATE planning_run SET heartbeat_at=clock_timestamp() WHERE id=%s AND claim_token=%s AND status='RUNNING' AND deadline_at>clock_timestamp() RETURNING id", (run['id'],run['claim_token'])).fetchone())
+
+
+def finish(run, result=None, error=None, diagnostics=None):
+    with transaction() as c:
+        try:
+            a = scope(c,run['actor_id'],run['workspace_id'],run['assignment_id'],manager=True,lock=True)
+        except DomainError:
+            a = None
+            error = {'code':'FORBIDDEN'}
+        basis = run['basis']
+        if a and not error:
+            stale = a['input_version'] != basis['inputVersion'] or a['current_revision_id'] != basis['basePlanRevisionId']
+            # Dong's current PR versions reopening but not every execution transition.
+            # Check this small projection until the shared version contract covers it.
+            current_states = {x['id']:x['state'] for x in c.execute('SELECT id,state FROM task WHERE assignment_id=%s',(run['assignment_id'],)).fetchall()}
+            stale |= current_states != {x['id']:x['state'] for x in basis['tasks']}
+            for pid,cal in sorted(basis['calendars'].items()):
+                current = c.execute('SELECT version FROM calendar WHERE person_id=%s FOR UPDATE',(pid,)).fetchone()
+                member = c.execute('SELECT 1 FROM membership WHERE person_id=%s AND workspace_id=%s',(pid,run['workspace_id'])).fetchone()
+                stale |= not current or current['version'] != cal['version'] or not member
+            if stale:
+                error = {'code':'STALE_PROPOSAL'}
+        r = c.execute('SELECT * FROM planning_run WHERE id=%s FOR UPDATE',(run['id'],)).fetchone()
+        if r['status'] != 'RUNNING' or r['claim_token'] != run['claim_token']:
+            return run_view(r)
+        if c.execute('SELECT clock_timestamp()>= %s AS expired',(r['deadline_at'],)).fetchone()['expired']:
+            c.execute("UPDATE planning_run SET status='TIMED_OUT',finished_at=clock_timestamp() WHERE id=%s",(run['id'],))
+            return run_view(c.execute('SELECT * FROM planning_run WHERE id=%s',(run['id'],)).fetchone())
+        pid = None
+        if not error and result['kind'] == 'FEASIBLE':
+            pid = str(uuid.uuid4())
+            c.execute('INSERT INTO proposal(id,assignment_id,basis_token,input_version,base_revision_id,calendar_versions,blocks,boundary) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
+                      (pid,run['assignment_id'],run['basis_token'],basis['inputVersion'],basis['basePlanRevisionId'],
+                       Jsonb({p:x['version'] for p,x in basis['calendars'].items()}),Jsonb(result['candidateBlocks']),Jsonb(basis['boundary'])))
+        row = c.execute('UPDATE planning_run SET status=%s,outcome=%s,error=%s,diagnostics=%s,proposal_id=%s,finished_at=clock_timestamp() WHERE id=%s AND deadline_at>clock_timestamp() RETURNING *',
+                        ('FAILED' if error else 'COMPLETED',Jsonb(result) if not error else None,Jsonb(error) if error else None,Jsonb(diagnostics or {}),pid,run['id'])).fetchone()
+        if not row:
+            # Rolls back a draft inserted just as the deadline expired.
+            raise DomainError('RUN_NOT_ACTIVE')
+        return run_view(row)
+
+
+def proposal_view(c,p,assignment):
+    stale = p['input_version'] != assignment['input_version'] or p['base_revision_id'] != assignment['current_revision_id']
+    for pid,version in p['calendar_versions'].items():
+        cal = c.execute('SELECT version FROM calendar WHERE person_id=%s',(pid,)).fetchone()
+        stale |= not cal or cal['version'] != version
+    r = c.execute('SELECT id,outcome FROM planning_run WHERE proposal_id=%s',(p['id'],)).fetchone()
+    return {'proposalId':p['id'],'basisToken':p['basis_token'],'basePlanRevisionId':p['base_revision_id'],
+            'status':'STALE' if stale and p['status']=='PENDING' else p['status'], 'blocks':p['blocks'],
+            'planningBoundary':p['boundary'],'runId':r['id'] if r else None,
+            'diff':r['outcome'].get('diff') if r else None,'currentPlanRevisionId':assignment['current_revision_id']}
+
+
+def proposals(actor,wid,aid,pid=None,withdraw=False):
+    with transaction() as c:
+        a = scope(c,actor,wid,aid,manager=withdraw,lock=withdraw)
+        if pid:
+            p = c.execute('SELECT * FROM proposal WHERE assignment_id=%s AND id=%s',(aid,pid)).fetchone()
+            if not p:
+                raise DomainError('NOT_FOUND',404)
+            if withdraw:
+                if p['status']=='APPLIED':
+                    raise DomainError('ALREADY_APPLIED')
+                p = c.execute("UPDATE proposal SET status='WITHDRAWN' WHERE id=%s RETURNING *",(pid,)).fetchone()
+            return proposal_view(c,p,a)
+        rows = c.execute('SELECT p.* FROM proposal p LEFT JOIN planning_run r ON r.proposal_id=p.id WHERE p.assignment_id=%s ORDER BY r.accepted_at DESC NULLS LAST,p.id LIMIT 100',(aid,)).fetchall()
+        return {'proposals':[proposal_view(c,p,a) for p in rows]}

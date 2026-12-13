@@ -1,0 +1,146 @@
+{
+  "executedAt": "2026-12-13T04:59:15.629359+00:00",
+  "collaborationRef": "54654a3f3d020b6a484f59e40901182eb5cc4b48",
+  "scope": "Schema and service contract only, not approval of collaboration API permissions or UI.",
+  "migrationOrder": [
+    "001_foundation.sql",
+    "002_snapshot_guards.sql",
+    "004_planning.sql",
+    "003_collaboration.sql",
+    "004_fix_cycle_guard.sql"
+  ],
+  "unconfirmed": {
+    "runId": "5e2f8a83-c386-4fa3-b6fd-7aaebd339dc6",
+    "status": "COMPLETED",
+    "outcome": {
+      "kind": "NEEDS_INPUT",
+      "reason": "INPUT_INVALID",
+      "violations": [
+        {
+          "code": "UNCONFIRMED_REQUIREMENTS",
+          "requirementIds": [
+            "req"
+          ]
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": null,
+    "acceptedAt": "2026-12-13 12:59:14.222663+08:00",
+    "deadlineAt": "2026-12-13 13:00:14.222663+08:00",
+    "startedAt": "2026-12-13 12:59:14.336042+08:00",
+    "finishedAt": "2026-12-13 12:59:14.645860+08:00",
+    "diagnostics": {
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies"
+      ]
+    }
+  },
+  "generated": {
+    "runId": "9f51427d-2944-4eae-ad17-7be226546bfe",
+    "status": "COMPLETED",
+    "outcome": {
+      "diff": {
+        "changes": [
+          {
+            "after": {
+              "endAt": "2026-12-15T10:00:00+00:00",
+              "taskId": "group-a-task",
+              "startAt": "2026-12-15T09:00:00+00:00",
+              "personId": "li"
+            },
+            "before": null,
+            "taskId": "group-a-task"
+          }
+        ],
+        "movedTaskCount": 0,
+        "totalShiftSeconds": 0
+      },
+      "kind": "FEASIBLE",
+      "diagnostics": {
+        "algorithm": "LIGHTWEIGHT",
+        "solverStatus": "BOUNDED_SEARCH",
+        "elapsedSeconds": 0.0
+      },
+      "candidateBlocks": [
+        {
+          "endAt": "2026-12-15T10:00:00+00:00",
+          "taskId": "group-a-task",
+          "startAt": "2026-12-15T09:00:00+00:00",
+          "personId": "li"
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": "cc875baf-a4e0-448e-89d4-03c740db128c",
+    "acceptedAt": "2026-12-13 12:59:14.851088+08:00",
+    "deadlineAt": "2026-12-13 13:00:14.851088+08:00",
+    "startedAt": "2026-12-13 12:59:14.942102+08:00",
+    "finishedAt": "2026-12-13 12:59:15.371208+08:00",
+    "diagnostics": {
+      "model": {
+        "cost": "unknown",
+        "calls": 0,
+        "status": "FALLBACK",
+        "reasonCode": "AI_DISABLED"
+      },
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies",
+        "simulate_schedule",
+        "create_plan_proposal"
+      ],
+      "preference": "EARLY_FINISH"
+    }
+  },
+  "proposal": {
+    "proposalId": "cc875baf-a4e0-448e-89d4-03c740db128c",
+    "basisToken": "f0c643ee-b3c7-4dd5-9de2-604ec61d3650",
+    "basePlanRevisionId": null,
+    "status": "PENDING",
+    "blocks": [
+      {
+        "endAt": "2026-12-15T10:00:00+00:00",
+        "taskId": "group-a-task",
+        "startAt": "2026-12-15T09:00:00+00:00",
+        "personId": "li"
+      }
+    ],
+    "planningBoundary": {
+      "endAt": "2026-12-15T13:00:00Z",
+      "source": "USER_LIMIT",
+      "startAt": "2026-12-15T09:00:00Z"
+    },
+    "runId": "9f51427d-2944-4eae-ad17-7be226546bfe",
+    "diff": {
+      "changes": [
+        {
+          "after": {
+            "endAt": "2026-12-15T10:00:00+00:00",
+            "taskId": "group-a-task",
+            "startAt": "2026-12-15T09:00:00+00:00",
+            "personId": "li"
+          },
+          "before": null,
+          "taskId": "group-a-task"
+        }
+      ],
+      "movedTaskCount": 0,
+      "totalShiftSeconds": 0
+    },
+    "currentPlanRevisionId": null
+  },
+  "receipt": {
+    "revisionId": "e28077cd-6494-4a45-8727-64d48f74dcdc",
+    "revisionNumber": 1,
+    "confirmedBy": "yong",
+    "confirmedAt": "2026-12-13T12:59:15.573363+08:00",
+    "changeSummary": {
+      "previousRevisionId": null,
+      "blockCount": 1
+    }
+  }
+}

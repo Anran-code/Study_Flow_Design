@@ -76,6 +76,21 @@ export function AvailabilityPage() {
     void load()
   }, [load])
 
+  // Re-read the version whenever the page regains focus.
+  //
+  // The operator clears an account between rounds with a script that bumps the
+  // calendar version. If this tab still holds the old version, the participant's
+  // next save is rejected with AVAILABILITY_VERSION_CONFLICT and their work is
+  // lost. Refreshing on focus keeps the version current without touching the
+  // grid selections the participant has already made.
+  useEffect(() => {
+    const onFocus = () => {
+      void load()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [load])
+
   const weekDays = useMemo(() => dateRange(weekStart, addDays(weekStart, 6)), [weekStart])
   const cells = useMemo(
     () => (availability ? weekDays.map((d) => dayStateFor(d, availability)) : []),
@@ -238,7 +253,7 @@ function EditWeekPanel({
       })
       setPreview(result)
     } catch (err) {
-      setError(describeError(err))
+      void reportSaveError(err, setError, onSaved)
     } finally {
       setBusy(false)
     }
@@ -263,7 +278,7 @@ function EditWeekPanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      void reportSaveError(err, setError, onSaved)
     } finally {
       setBusy(false)
     }
@@ -385,7 +400,7 @@ function ReusePanel({
       })
       setPreview(result)
     } catch (err) {
-      setError(describeError(err))
+      void reportSaveError(err, setError, onSaved)
     } finally {
       setBusy(false)
     }
@@ -409,7 +424,7 @@ function ReusePanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      void reportSaveError(err, setError, onSaved)
     } finally {
       setBusy(false)
     }
@@ -506,7 +521,7 @@ function SingleDayPanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      void reportSaveError(err, setError, onSaved)
     } finally {
       setBusy(false)
     }
@@ -554,6 +569,25 @@ function SingleDayPanel({
       </div>
     </section>
   )
+}
+
+/**
+ * Show a save error, and on a version conflict also pull the current version.
+ *
+ * A conflict means the account changed underneath this tab — typically the
+ * experiment operator cleared it between rounds. Without re-reading, every
+ * further save would be rejected the same way and the page would look broken.
+ * Re-fetching here makes the next attempt succeed.
+ */
+async function reportSaveError(
+  err: unknown,
+  setError: (message: string) => void,
+  reload?: () => Promise<void>,
+): Promise<void> {
+  setError(describeError(err))
+  if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT' && reload) {
+    await reload()
+  }
 }
 
 function describeError(err: unknown): string {

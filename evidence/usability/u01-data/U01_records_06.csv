@@ -1,0 +1,13 @@
+﻿participantId,order,phase,durationSeconds,correct,wrongDayCount,wrongDays,completed,singleDayFixSeconds,internal,note,recordedAt
+p01,A-B,A,50.4,true,0,,true,,否,,2026-12-14T08:55:08.993Z
+p01,A-B,B,21.9,true,0,,true,14.6,否,,2026-12-14T08:57:09.622Z
+p02,B-A,B,13.9,true,0,,true,,否,,2026-12-14T09:01:07.840Z
+p02,B-A,A,42.5,true,0,,true,7,否,,2026-12-14T09:03:00.886Z
+p03,A-B,A,59.2,false,2,,true,,否,,2026-12-14T10:39:01.647Z
+p03,A-B,B,20.4,true,0,,true,11.7,否,,2026-12-14T10:42:09.834Z
+p04,B-A,B,22.1,true,0,,true,,否,,2026-12-14T10:45:59.316Z
+p04,B-A,A,55.5,true,0,,true,7.4,否,,2026-12-14T10:48:00.888Z
+p05,A-B,A,38.4,true,0,,true,,否,,2026-12-14T10:51:34.133Z
+p05,A-B,B,10.8,true,0,,true,8.4,否,,2026-12-14T10:52:48.622Z
+p06,B-A,B,10,true,0,,true,,否,,2026-12-14T10:56:24.237Z
+p06,B-A,A,33.4,true,0,,true,7.9,否,,2026-12-14T10:58:03.400Z

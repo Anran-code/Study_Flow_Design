@@ -38,12 +38,9 @@ def snapshot(c, assignment, request, now):
     boundary = request.planningBoundary.model_dump(mode='json')
     if assignment.get('deadline'):
         boundary['endAt'] = min(instant(boundary['endAt']), assignment['deadline']).isoformat()
-    requirements, unconfirmed = [], []
-    # Dong's optional migration is compatible; no dependency on his unmerged PR.
-    if c.execute("SELECT to_regclass('requirement') AS name").fetchone()['name']:
-        requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
-        unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
-        requirements = [x for x in requirements if x['confirmed']]
+    requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
+    requirements = [x for x in requirements if x['confirmed']]
     return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'busy': busy,
                      'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
                      'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
@@ -137,10 +134,10 @@ def finish(run, result=None, error=None, diagnostics=None):
         basis = run['basis']
         if a and not error:
             stale = a['input_version'] != basis['inputVersion'] or a['current_revision_id'] != basis['basePlanRevisionId']
-            # Dong's current PR versions reopening but not every execution transition.
-            # Check this small projection until the shared version contract covers it.
-            current_states = {x['id']:x['state'] for x in c.execute('SELECT id,state FROM task WHERE assignment_id=%s',(run['assignment_id'],)).fetchall()}
-            stale |= current_states != {x['id']:x['state'] for x in basis['tasks']}
+            # Detect out-of-band state writes that bypass the collaboration API.
+            if not stale:
+                current_states = {x['id']:x['state'] for x in c.execute('SELECT id,state FROM task WHERE assignment_id=%s',(run['assignment_id'],)).fetchall()}
+                stale = current_states != {x['id']:x['state'] for x in basis['tasks']}
             for pid,cal in sorted(basis['calendars'].items()):
                 current = c.execute('SELECT version FROM calendar WHERE person_id=%s FOR UPDATE',(pid,)).fetchone()
                 member = c.execute('SELECT 1 FROM membership WHERE person_id=%s AND workspace_id=%s',(pid,run['workspace_id'])).fetchone()

@@ -1,12 +1,12 @@
 # StudyFlow — Part III 设计细化与实现
 
-**2026-12-11本地实现更新**：李一芃的排程、规划运行、草案交接与实验已加入本工作分支，见[实现交接](docs/李一芃_实现交接.md)和[验证报告](evidence/scheduling/验证报告.md)。前端协作PR尚待修正和合并，真实模型、全链路浏览器和用户实验未完成。下文12/03状态为原迁移记录。
+**2026-12-16 联调进度**　规划分支已同步主分支的协作模块和前端。通过 API 发起规划，由独立 Worker 生成草案，管理者在计划页审阅并确认。请参阅[实现交接](docs/李一芃_实现交接.md)、[联调记录](evidence/agent/联调记录.md)和[算法验证报告](evidence/scheduling/验证报告.md)。
 
 第 24 组｜组长：雍致鸣（2452016）｜成员：董泽福（2451201）、李一芃（2454326）
 
 StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、成员可用时间、排程草案、人工确认的正式计划和交付证据连接起来。本阶段将已有需求与设计做成可运行原型，通过实验判断关键设计是否成立。
 
-**当前状态：2026-12-03 已完成资料迁移及雍致鸣负责的后端首版实现，运行方式见[后端README](backend/README.md)，功能与验证边界见[个人交接](docs/雍致鸣_实现交接.md)。** 历史图源生成脚本只用于生成文档，不能当作已完成的系统。本文及 docs/ 是 Part III 的当前计划；design/ 是从 Part II 最终整合包复制的可继续编辑的设计起点。
+运行方式见[后端 README](backend/README.md)与[前端 README](frontend/README.md)。协作模块的原始交接见[董泽福实现交接](docs/董泽福_实现交接.md)。真实模型、受限资源性能与真实用户实验仍待团队完成。
 
 ## 从这里开始
 
@@ -26,7 +26,7 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 | [references/assignment/](references/assignment/) | Assignment 1、2、3 正式要求 |
 | [references/repository-differences/](references/repository-differences/README.md) | 旧仓库正文与整合包不同的 14 个文件，供追溯 |
 | [docs/](docs/) | 本阶段实施、依赖、验证、提交和开发记录 |
-| backend/、frontend/、tests/、infra/、scripts/ | 代码、测试、部署与复现实验目录；后端已有实现，前端待董泽福接入 |
+| backend/、frontend/、tests/、infra/、scripts/ | 后端与前端已实现；排程与 AI 模块待李一芃接入 |
 | evidence/、presentation/、deliverables/ | 待产生的实验原始证据、本次演示资料、最终提交物 |
 
 ## 作业与时间

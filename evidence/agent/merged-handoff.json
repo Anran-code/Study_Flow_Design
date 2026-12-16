@@ -1,0 +1,146 @@
+{
+  "executedAt": "2026-12-16T05:45:16.311485+00:00",
+  "collaborationRef": null,
+  "scope": "Schema and service contract only, not approval of collaboration API permissions or UI.",
+  "migrationOrder": [
+    "001_foundation.sql",
+    "002_snapshot_guards.sql",
+    "004_planning.sql",
+    "003_collaboration.sql",
+    "004_fix_cycle_guard.sql"
+  ],
+  "unconfirmed": {
+    "runId": "f0c41571-0a0c-40ee-8b43-6ce6ebd38e4d",
+    "status": "COMPLETED",
+    "outcome": {
+      "kind": "NEEDS_INPUT",
+      "reason": "INPUT_INVALID",
+      "violations": [
+        {
+          "code": "UNCONFIRMED_REQUIREMENTS",
+          "requirementIds": [
+            "req"
+          ]
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": null,
+    "acceptedAt": "2026-12-16 13:45:14.730797+08:00",
+    "deadlineAt": "2026-12-16 13:46:14.730797+08:00",
+    "startedAt": "2026-12-16 13:45:14.834151+08:00",
+    "finishedAt": "2026-12-16 13:45:15.168068+08:00",
+    "diagnostics": {
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies"
+      ]
+    }
+  },
+  "generated": {
+    "runId": "1441045c-e302-4c38-9063-a00660608c8a",
+    "status": "COMPLETED",
+    "outcome": {
+      "diff": {
+        "changes": [
+          {
+            "after": {
+              "endAt": "2026-12-18T10:00:00+00:00",
+              "taskId": "group-a-task",
+              "startAt": "2026-12-18T09:00:00+00:00",
+              "personId": "li"
+            },
+            "before": null,
+            "taskId": "group-a-task"
+          }
+        ],
+        "movedTaskCount": 0,
+        "totalShiftSeconds": 0
+      },
+      "kind": "FEASIBLE",
+      "diagnostics": {
+        "algorithm": "LIGHTWEIGHT",
+        "solverStatus": "BOUNDED_SEARCH",
+        "elapsedSeconds": 0.0
+      },
+      "candidateBlocks": [
+        {
+          "endAt": "2026-12-18T10:00:00+00:00",
+          "taskId": "group-a-task",
+          "startAt": "2026-12-18T09:00:00+00:00",
+          "personId": "li"
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": "98dc2619-f0a2-4ac0-a4b1-226d8caa09a1",
+    "acceptedAt": "2026-12-16 13:45:15.395875+08:00",
+    "deadlineAt": "2026-12-16 13:46:15.395875+08:00",
+    "startedAt": "2026-12-16 13:45:15.492716+08:00",
+    "finishedAt": "2026-12-16 13:45:16.005329+08:00",
+    "diagnostics": {
+      "model": {
+        "cost": "unknown",
+        "calls": 0,
+        "status": "FALLBACK",
+        "reasonCode": "AI_DISABLED"
+      },
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies",
+        "simulate_schedule",
+        "create_plan_proposal"
+      ],
+      "preference": "EARLY_FINISH"
+    }
+  },
+  "proposal": {
+    "proposalId": "98dc2619-f0a2-4ac0-a4b1-226d8caa09a1",
+    "basisToken": "8508c9a2-0755-4734-901b-326180ae63e9",
+    "basePlanRevisionId": null,
+    "status": "PENDING",
+    "blocks": [
+      {
+        "endAt": "2026-12-18T10:00:00+00:00",
+        "taskId": "group-a-task",
+        "startAt": "2026-12-18T09:00:00+00:00",
+        "personId": "li"
+      }
+    ],
+    "planningBoundary": {
+      "endAt": "2026-12-18T13:00:00Z",
+      "source": "USER_LIMIT",
+      "startAt": "2026-12-18T09:00:00Z"
+    },
+    "runId": "1441045c-e302-4c38-9063-a00660608c8a",
+    "diff": {
+      "changes": [
+        {
+          "after": {
+            "endAt": "2026-12-18T10:00:00+00:00",
+            "taskId": "group-a-task",
+            "startAt": "2026-12-18T09:00:00+00:00",
+            "personId": "li"
+          },
+          "before": null,
+          "taskId": "group-a-task"
+        }
+      ],
+      "movedTaskCount": 0,
+      "totalShiftSeconds": 0
+    },
+    "currentPlanRevisionId": null
+  },
+  "receipt": {
+    "revisionId": "56df83ab-c1fc-436d-9e13-1d59ed5a04f4",
+    "revisionNumber": 1,
+    "confirmedBy": "yong",
+    "confirmedAt": "2026-12-16T13:45:16.243118+08:00",
+    "changeSummary": {
+      "previousRevisionId": null,
+      "blockCount": 1
+    }
+  }
+}

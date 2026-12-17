@@ -44,6 +44,18 @@
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); }
   thead th { font-size: 12px; color: var(--muted); background: #fafbfc; }
+
+  /* Inline editors in the records table */
+  .mini {
+    font: inherit; padding: 1px 9px; border-radius: 5px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; line-height: 1.4;
+  }
+  .mini-ok { color: var(--ok); border-color: #bfe3cb; background: var(--ok-bg); }
+  .mini-bad { color: var(--err); border-color: #f5c2bd; background: var(--err-bg); }
+  .mini-num {
+    font: inherit; width: 52px; padding: 2px 5px; text-align: center;
+    border: 1px solid var(--line); border-radius: 5px;
+  }
   .alert { border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
   .alert-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bfe3cb; }
   .alert-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #f0dca4; }
@@ -146,7 +158,7 @@
         <thead>
           <tr>
             <th>编号</th><th>顺序</th><th>方式</th><th>耗时(s)</th>
-            <th>正确?</th><th>误填</th><th>完成?</th><th>单日修正(s)</th><th>本组?</th><th>备注</th>
+            <th>正确?</th><th>误填</th><th>完成?</th><th>单日修正(s)</th><th>本组?</th><th>备注</th><th></th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -191,12 +203,24 @@
   let timer = { running: false, startedAt: 0, phase: null, participant: null };
   let rafId = null;
   let fixTimer = { running: false, startedAt: 0, value: null };
+  // Index of the record currently being scored. Checkbox changes update this
+  // record live, so scoring AFTER pressing stop still takes effect. The earlier
+  // version read the boxes once at stop time, so unchecking afterwards silently
+  // did nothing.
+  let scoringIndex = null;
 
   const $ = (id) => document.getElementById(id);
 
   function load() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      // Older versions allowed marking a round "correct" while it was still
+      // incomplete. Re-derive correctness on load from the single rule used by
+      // every writer: completed AND zero wrong days.
+      return stored.map((r) => ({
+        ...r,
+        correct: Boolean(r.completed) && Number(r.wrongDayCount || 0) === 0,
+      }));
     } catch {
       return [];
     }
@@ -267,6 +291,8 @@
     $('timer').className = 'timer running';
     $('startBtn').disabled = true;
     $('stopBtn').disabled = false;
+    // A new round gets a fresh grid; the previous row is no longer editable here.
+    scoringIndex = null;
     resetScoreGrid();
     tick();
   });
@@ -295,6 +321,9 @@
     });
     save();
     render();
+    // Remember which row the checkboxes now control, so scoring can still be
+    // corrected after the timer stopped.
+    scoringIndex = records.length - 1;
 
     $('timer').textContent = fmt(elapsedMs);
     $('timer').className = 'timer idle';
@@ -305,6 +334,32 @@
     timer.phase = null;
     refreshPhaseLabel();
   });
+
+  /**
+   * Re-apply the checkbox grid to the record just stopped.
+   *
+   * Called whenever the grid changes, so the operator can judge the result after
+   * the fact (which is the natural order: stop the clock, then look at what the
+   * participant actually entered).
+   */
+  function applyScoringToLastRecord() {
+    if (scoringIndex === null) return;
+    const rec = records[scoringIndex];
+    if (!rec) return;
+    const wrongDays = DAYS.filter((d) => !$('chk-' + d.key).checked).map((d) => d.key);
+    const completed = $('completed').value === '是';
+    rec.wrongDays = wrongDays.join('|');
+    rec.wrongDayCount = wrongDays.length;
+    rec.completed = completed;
+    rec.correct = wrongDays.length === 0 && completed;
+    save();
+    render();
+  }
+
+  $('scoreGrid').addEventListener('change', (e) => {
+    if (e.target.matches('input[type=checkbox]')) applyScoringToLastRecord();
+  });
+  $('completed').addEventListener('change', applyScoringToLastRecord);
 
   $('undoBtn').addEventListener('click', () => {
     if (records.length === 0) return;
@@ -322,6 +377,71 @@
     });
     $('completed').value = '是';
   }
+
+  // Per-row corrections, so a mis-scored round recorded earlier can be fixed
+  // without redoing the experiment.
+  $('records').addEventListener('click', (e) => {
+    const del = e.target.closest('button[data-del]')
+    if (del) {
+      const i = Number(del.dataset.del)
+      const rec = records[i]
+      if (!rec) return
+      const label = `${rec.participantId} · ${rec.phase === 'A' ? '逐日' : '批量'} · ${rec.durationSeconds} 秒`
+      if (!confirm(`删除这一条记录？\n\n${label}\n\n只删除记录台的这一行，不影响系统里的数据。`)) return
+      records.splice(i, 1)
+      scoringIndex = null
+      save()
+      render()
+      notice('已删除该条记录。', 'warn')
+      return
+    }
+
+    const doneBtn = e.target.closest('button[data-toggle-done]')
+    if (doneBtn) {
+      const i = Number(doneBtn.dataset.toggleDone)
+      const rec = records[i]
+      if (!rec) return
+      rec.completed = !rec.completed
+      // A round is correct only when it was completed and has no wrong day.
+      rec.correct = rec.completed && rec.wrongDayCount === 0
+      save()
+      render()
+      return
+    }
+
+    const btn = e.target.closest('button[data-toggle]')
+    if (!btn) return
+    const i = Number(btn.dataset.toggle)
+    const rec = records[i]
+    if (!rec) return
+    if (!rec.correct) {
+      if (!rec.completed) {
+        notice('未完成的记录不能标记为正确：请先把「完成?」改为是。', 'warn')
+        return
+      }
+      rec.correct = true
+      rec.wrongDayCount = 0
+    } else {
+      rec.correct = false
+      // Keep the fields consistent: an incorrect round has at least one bad day.
+      if (rec.wrongDayCount === 0) rec.wrongDayCount = 1
+    }
+    save()
+    render()
+  })
+
+  $('records').addEventListener('change', (e) => {
+    const inp = e.target.closest('input[data-wrong]')
+    if (!inp) return
+    const i = Number(inp.dataset.wrong)
+    const rec = records[i]
+    if (!rec) return
+    const n = Math.max(0, Math.min(7, Number(inp.value) || 0))
+    rec.wrongDayCount = n
+    rec.correct = n === 0 && rec.completed
+    save()
+    render()
+  })
 
   function buildScoreGrid() {
     const grid = $('scoreGrid');
@@ -367,17 +487,18 @@
     const tbody = $('records').querySelector('tbody');
     tbody.innerHTML = records
       .map(
-        (r) => `<tr>
+        (r, i) => `<tr>
           <td class="mono">${r.participantId}</td>
           <td>${r.order}</td>
           <td>${r.phase === 'A' ? '逐日' : '批量'}</td>
           <td class="mono">${r.durationSeconds}</td>
-          <td>${r.correct ? '✓' : '✗'}</td>
-          <td>${r.wrongDayCount}</td>
-          <td>${r.completed ? '是' : '否'}</td>
+          <td><button class="mini ${r.correct ? 'mini-ok' : 'mini-bad'}" data-toggle="${i}" title="点击切换 正确 / 错误">${r.correct ? '✓' : '✗'}</button></td>
+          <td><input class="mini-num" type="number" min="0" max="7" value="${r.wrongDayCount}" data-wrong="${i}" title="误填的天数" /></td>
+          <td><button class="mini ${r.completed ? 'mini-ok' : 'mini-bad'}" data-toggle-done="${i}" title="点击切换 已完成 / 未完成">${r.completed ? '是' : '否'}</button></td>
           <td class="mono">${r.singleDayFixSeconds ?? ''}</td>
           <td>${r.internal}</td>
           <td>${r.note || ''}</td>
+          <td><button class="mini" data-del="${i}" title="删除这一条（只删记录，不动系统数据）">✕</button></td>
         </tr>`,
       )
       .join('');
@@ -408,17 +529,25 @@
       return a && b && a.correct && b.correct;
     });
 
-    // Paired reduction: only for participants with BOTH rounds completed.
-    const reductions = [];
+    // Paired timing. The evidence plan requires disclosing both the successful
+    // pairs (the headline number) and every complete pair, so a low success rate
+    // cannot be hidden behind a flattering median.
+    const pairs = [];
     participants.forEach((p) => {
       const rs = records.filter((r) => r.participantId === p);
       const a = rs.find((r) => r.phase === 'A');
       const b = rs.find((r) => r.phase === 'B');
       if (a && b && a.durationSeconds > 0) {
-        reductions.push(((a.durationSeconds - b.durationSeconds) / a.durationSeconds) * 100);
+        pairs.push({
+          participant: p,
+          reduction: ((a.durationSeconds - b.durationSeconds) / a.durationSeconds) * 100,
+          bothCorrect: Boolean(a.correct && b.correct),
+        });
       }
     });
-    const medReduction = median(reductions);
+    const allReduction = median(pairs.map((x) => x.reduction));
+    const okPairs = pairs.filter((x) => x.bothCorrect);
+    const okReduction = median(okPairs.map((x) => x.reduction));
 
     const correctA = participants.filter((p) => records.find((r) => r.participantId === p && r.phase === 'A')?.correct).length;
     const correctB = participants.filter((p) => records.find((r) => r.participantId === p && r.phase === 'B')?.correct).length;
@@ -429,7 +558,17 @@
     const rows = [
       ['参与者总数', participants.length, '目标 ≥6'],
       ['两轮都正确完成', bothCorrect.length, '目标 ≥5'],
-      ['配对耗时降幅中位数', medReduction === null ? '—' : medReduction.toFixed(1) + '%', '目标 ≥30%'],
+      ['成对成功样本数', okPairs.length, '降幅只在这批人上计算'],
+      [
+        '成功配对降幅中位数',
+        okReduction === null ? '—（无成功配对）' : okReduction.toFixed(1) + '%',
+        '目标 ≥30%',
+      ],
+      [
+        '全体配对降幅中位数',
+        allReduction === null ? '—' : allReduction.toFixed(1) + '%',
+        '仅披露，不作为达标依据',
+      ],
       ['逐日(A)正确人数', correctA, ''],
       ['批量(B)正确人数', correctB, '不低于 A'],
       ['单日修正中位数', medFix === null ? '—' : medFix + ' 秒', '目标 ≤30 秒'],
@@ -439,7 +578,8 @@
       .map(([k, v, t]) => `<tr><td>${k}</td><td class="mono"><strong>${v}</strong></td><td class="muted tiny">${t}</td></tr>`)
       .join('')}</tbody></table>
       <p class="tiny muted" style="margin:10px 0 0">
-        配对降幅只统计两轮都完成的参与者。未完成的人单独列出，不从总数中删除。
+        降幅只在「两轮都正确完成」的参与者上计算；全体配对降幅同时披露，避免用快但错的数据掩盖正确率问题。
+        未完成的人保留在总数里，不从统计中删除。
       </p>`;
   }
 
@@ -505,6 +645,8 @@
   $('order').addEventListener('change', refreshPhaseLabel);
 
   buildScoreGrid();
+  // Persist the normalised correctness (see load) so storage and screen agree.
+  save();
   render();
 })();
 </script>

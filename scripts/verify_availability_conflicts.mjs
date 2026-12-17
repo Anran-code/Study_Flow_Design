@@ -1,0 +1,449 @@
+/**
+ * Two-session regression for the availability P1 findings in PR #2 review.
+ *
+ * Real browser (session A, the user) + a second API session (session B, another
+ * tab/device) against the real backend. Checks:
+ *
+ *  1. Single-day edit: A's unsaved input is based on an old version. B saves
+ *     "explicitly no time" for the same day first. After the page refreshes on
+ *     focus, A must still hold its input, show that data changed, and must not
+ *     be able to overwrite B until A explicitly reviews the new data.
+ *  2. "Fill this week" preview: after a 409 the old preview must be gone (it
+ *     cannot be re-submitted), chosen slots must stay, and only a fresh preview
+ *     may be confirmed with the new version.
+ *  3. "Reuse last week" preview: same conflict rule.
+ *
+ * Requires: backend on :8000, Vite on :5173, local Chrome, and
+ * STUDYFLOW_TEST_PASSWORD set to the password of the account under test.
+ */
+import { spawn, execFileSync } from 'node:child_process'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const PORT = 9510
+const APP = 'http://127.0.0.1:5173'
+const API = 'http://127.0.0.1:8000'
+const LOGIN = process.env.STUDYFLOW_TEST_LOGIN ?? 'exp06'
+const PASSWORD = process.env.STUDYFLOW_TEST_PASSWORD
+const PY = '.data/runtime/python312/python.exe'
+if (!PASSWORD) {
+  console.error('Set STUDYFLOW_TEST_PASSWORD for the account under test')
+  process.exit(2)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let pass = 0
+let fail = 0
+function check(name, ok, detail) {
+  if (ok) {
+    pass++
+    console.log(`  PASS  ${name}`)
+  } else {
+    fail++
+    console.log(`  FAIL  ${name}${detail !== undefined ? ' -> ' + JSON.stringify(detail).slice(0, 300) : ''}`)
+  }
+}
+
+// --- Shanghai calendar helpers (same convention as the page) ---
+const OFFSET = 8 * 3600 * 1000
+const pad = (n) => String(n).padStart(2, '0')
+function dateKeyUtc(d) {
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+}
+function shanghaiToday() {
+  return dateKeyUtc(new Date(Date.now() + OFFSET))
+}
+function addDays(key, n) {
+  const d = new Date(`${key}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return dateKeyUtc(d)
+}
+function mondayOf(key) {
+  const d = new Date(`${key}T00:00:00Z`)
+  return addDays(key, -((d.getUTCDay() + 6) % 7))
+}
+function inst(day, time) {
+  return `${day}T${time}:00+08:00`
+}
+
+// The reset helper imports backend.app.db, which reads STUDYFLOW_DATABASE_URL
+// at import time. If the shell has not sourced the local env file yet, read it
+// for the child process (the API calls above do not need it).
+function childEnv() {
+  if (process.env.STUDYFLOW_DATABASE_URL) return process.env
+  try {
+    const text = readFileSync('.data/database-env.ps1', 'utf8')
+    const extra = {}
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.match(/^\$env:([A-Z_]+)='(.*)'\s*$/)
+      if (m) extra[m[1]] = m[2]
+    }
+    return { ...process.env, ...extra }
+  } catch {
+    return process.env
+  }
+}
+
+// --- Session B (plain API, same account) ---
+let cookie = ''
+let csrf = ''
+async function apiLogin() {
+  const res = await fetch(`${API}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: LOGIN, password: PASSWORD }),
+  })
+  if (res.status !== 200) throw new Error(`API login failed: ${res.status}`)
+  cookie = res.headers.get('set-cookie').split(';')[0]
+  csrf = (await res.json()).csrfToken
+}
+async function apiCall(method, path, body) {
+  const headers = { Accept: 'application/json' }
+  if (cookie) headers.Cookie = cookie
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (method !== 'GET') headers['X-CSRF-Token'] = csrf
+  const res = await fetch(API + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  return { status: res.status, json: text ? JSON.parse(text) : null }
+}
+const getAvail = async () => (await apiCall('GET', '/api/me/availability')).json
+const putAvail = (expectedVersion, startAt, endAt, windows) =>
+  apiCall('PUT', '/api/me/availability', { expectedVersion, replaceRange: { startAt, endAt }, windows })
+
+function windowsOn(avail, day) {
+  const from = new Date(inst(day, '00:00')).getTime()
+  const to = new Date(inst(addDays(day, 1), '00:00')).getTime()
+  return (avail.windows ?? []).filter((w) => new Date(w.startAt).getTime() < to && new Date(w.endAt).getTime() > from)
+}
+function coveredOn(avail, day) {
+  const from = new Date(inst(day, '00:00')).getTime()
+  const to = new Date(inst(addDays(day, 1), '00:00')).getTime()
+  return (avail.coverage ?? []).some((c) => new Date(c.startAt).getTime() <= from && new Date(c.endAt).getTime() >= to)
+}
+
+// --- Browser CDP plumbing ---
+async function waitTarget() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()
+      const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
+      if (page) return page
+    } catch {
+      /* retry */
+    }
+    await sleep(250)
+  }
+  throw new Error('CDP not ready')
+}
+function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl)
+  let id = 0
+  const pending = new Map()
+  ws.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data)
+    if (m.id && pending.has(m.id)) {
+      const { resolve: res, reject: rej } = pending.get(m.id)
+      pending.delete(m.id)
+      m.error ? rej(new Error(m.error.message)) : res(m.result)
+    }
+  })
+  const ready = new Promise((res, rej) => {
+    ws.addEventListener('open', res)
+    ws.addEventListener('error', () => rej(new Error('ws error')))
+  })
+  const send = (method, params = {}) =>
+    new Promise((res, rej) => {
+      const mid = ++id
+      pending.set(mid, { resolve: res, reject: rej })
+      ws.send(JSON.stringify({ id: mid, method, params }))
+    })
+  return { ready, send, close: () => ws.close() }
+}
+const evalJs = async (cdp, expression) => {
+  const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  return r.result.value
+}
+const pageText = (cdp) => evalJs(cdp, `document.body.innerText`)
+async function clickByText(cdp, text, exact = true) {
+  return evalJs(
+    cdp,
+    `(() => {
+      const btns = [...document.querySelectorAll('button')];
+      const b = btns.find(x => ${exact ? `x.textContent.trim() === ${JSON.stringify(text)}` : `x.textContent.includes(${JSON.stringify(text)})`});
+      if (!b) return { clicked: false, buttons: btns.map(x => x.textContent.trim()).slice(0, 30) };
+      if (b.disabled) return { clicked: false, disabled: true, text: b.textContent.trim() };
+      b.click();
+      return { clicked: true, text: b.textContent.trim() };
+    })()`,
+  )
+}
+
+async function main() {
+  const today = shanghaiToday()
+  const weekStart = mondayOf(today)
+  const day1 = weekStart
+  const day2 = addDays(weekStart, 1)
+  const day3 = addDays(weekStart, 2)
+  console.log(`\n测试账号 ${LOGIN}，本周一开始 ${weekStart}，今天 ${today}\n`)
+
+  // Clean account so coverage/windows are known.
+  execFileSync(PY, ['-m', 'scripts.reset_experiment', '--yes', '--login', LOGIN], { stdio: 'pipe', env: childEnv() })
+  await apiLogin()
+
+  const profile = join(process.cwd(), '.data', 'chrome-avail-conflict-profile')
+  rmSync(profile, { recursive: true, force: true })
+  const chrome = spawn(
+    CHROME,
+    ['--headless=new', '--disable-gpu', '--no-sandbox', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, 'about:blank'],
+    { stdio: 'ignore' },
+  )
+  const target = await waitTarget()
+  const cdp = connect(target.webSocketDebuggerUrl)
+  await cdp.ready
+  await cdp.send('Page.enable')
+  await cdp.send('Runtime.enable')
+
+  // Browser login.
+  await cdp.send('Page.navigate', { url: `${APP}/login` })
+  await sleep(2500)
+  await evalJs(
+    cdp,
+    `(() => {
+      const i = [...document.querySelectorAll('input')];
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      set.call(i[0], ${JSON.stringify(LOGIN)}); i[0].dispatchEvent(new Event('input',{bubbles:true}));
+      set.call(i[1], ${JSON.stringify(PASSWORD)}); i[1].dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('form').requestSubmit(); return true;
+    })()`,
+  )
+  await sleep(3000)
+  console.log(`浏览器登录后路径: ${await evalJs(cdp, 'location.pathname')}`)
+  const initial = await getAvail()
+  console.log(`初始版本 v${initial.availabilityVersion}\n`)
+
+  // ================= 1. Single-day edit must not overwrite =================
+  console.log('== 1. 单日编辑：旧输入的版本保留，核对前不能覆盖 ==')
+  const fill = await evalJs(
+    cdp,
+    `(() => {
+      const set = (el, v) => {
+        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      const dateSel = [...document.querySelectorAll('select')].find(s => s.options.length === 7 && /^\\d{4}-\\d{2}-\\d{2}$/.test(s.options[0]?.value || ''));
+      if (!dateSel) return { ok: false };
+      set(dateSel, ${JSON.stringify(day1)});
+      const times = [...document.querySelectorAll('input[type=time]')];
+      if (times.length < 2) return { ok: false, times: times.length };
+      set(times[0], '18:00');
+      set(times[1], '21:00');
+      return { ok: true, date: dateSel.value, times: times.map(t => t.value) };
+    })()`,
+  )
+  console.log(`  A 已输入（未保存）: ${JSON.stringify(fill)}`)
+  await sleep(400)
+
+  // B saves "explicitly no time" for the same day -> version moves on.
+  const b1 = await getAvail()
+  const saveB1 = await putAvail(b1.availabilityVersion, inst(day1, '00:00'), inst(addDays(day1, 1), '00:00'), [])
+  check('B 保存「明确无空」成功', saveB1.status === 200, saveB1.json)
+  const afterB1 = await getAvail()
+  check(
+    'B 的「明确无空」已落库',
+    coveredOn(afterB1, day1) && windowsOn(afterB1, day1).length === 0,
+    { windows: windowsOn(afterB1, day1) },
+  )
+
+  // Focus refresh: A must keep its input and warn.
+  await evalJs(cdp, `window.dispatchEvent(new Event('focus')); true`)
+  await sleep(1800)
+  const t1 = await pageText(cdp)
+  check('A 切回后提示数据已在其他会话更新', t1.includes('可用时间已在其他会话更新'))
+  const saveState = await evalJs(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '保存这一天' || x.textContent.trim() === '请先核对最新数据');
+      return b ? { text: b.textContent.trim(), disabled: b.disabled } : null;
+    })()`,
+  )
+  check('核对前 A 的保存按钮被禁用', saveState && saveState.disabled === true, saveState)
+  const row1 = await evalJs(cdp, `(() => { const tr=[...document.querySelectorAll('tr')].find(t=>t.textContent.includes(${JSON.stringify(day1)})); return tr ? tr.innerText : '' })()`)
+  check('A 看到该日已是最新状态（明确无空）', row1.includes('明确无空'), row1)
+  const stillB1 = await getAvail()
+  check('核对前 B 的「明确无空」未被覆盖', windowsOn(stillB1, day1).length === 0, { windows: windowsOn(stillB1, day1) })
+
+  // Explicit review, then save.
+  const ack = await clickByText(cdp, '我已核对最新数据，允许提交')
+  check('可以显式确认已核对最新数据', ack.clicked === true, ack)
+  await sleep(400)
+  const saveBtn = await clickByText(cdp, '保存这一天')
+  check('核对后 A 可以提交', saveBtn.clicked === true, saveBtn)
+  await sleep(2500)
+  const afterA1 = await getAvail()
+  const a1Windows = windowsOn(afterA1, day1)
+  check(
+    'A 核对并提交后写入自己的时段',
+    a1Windows.length === 1 && new Date(a1Windows[0].startAt).toISOString().slice(11, 16) === '10:00' && new Date(a1Windows[0].endAt).toISOString().slice(11, 16) === '13:00',
+    a1Windows,
+  )
+
+  // ================= 2. Fill-this-week preview invalidation =================
+  console.log('\n== 2. 填写本周：409 后旧预览失效，重新预览后才能保存 ==')
+  // Select two slots on day2.
+  const selected = await evalJs(
+    cdp,
+    `(() => {
+      const labels = [${JSON.stringify(`${day2} 9点`)}, ${JSON.stringify(`${day2} 10点`)}];
+      const clicked = [];
+      for (const l of labels) {
+        const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === l);
+        if (!b) return { ok: false, missing: l };
+        b.click(); clicked.push(l);
+      }
+      return { ok: true, clicked };
+    })()`,
+  )
+  check('A 在格子表选中 day2 的两个时段', selected.ok === true, selected)
+  await sleep(400)
+  const p1 = await clickByText(cdp, '预览')
+  check('A 点击预览', p1.clicked === true, p1)
+  await sleep(1800)
+  const confirm1 = await evalJs(
+    cdp,
+    `(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('确认并保存')); return b ? { text: b.textContent.trim(), disabled: b.disabled } : null })()`,
+  )
+  check('A 看到预览并出现确认按钮', confirm1 !== null, confirm1)
+  const previewVersion1 = Number((confirm1?.text.match(/v(\d+)/) ?? [])[1])
+
+  // B bumps the version by saving day3.
+  const b2 = await getAvail()
+  const saveB2 = await putAvail(b2.availabilityVersion, inst(day3, '00:00'), inst(addDays(day3, 1), '00:00'), [
+    { startAt: inst(day3, '10:00'), endAt: inst(day3, '11:00') },
+  ])
+  check('B 保存 day3 的时段（版本前进）', saveB2.status === 200 && saveB2.json.availabilityVersion === previewVersion1 + 1, {
+    status: saveB2.status,
+    previewVersion1,
+    now: saveB2.json?.availabilityVersion,
+  })
+
+  const clickConfirm1 = await clickByText(cdp, '确认并保存', false)
+  check('A 点击旧预览的确认按钮', clickConfirm1.clicked === true, clickConfirm1)
+  await sleep(2500)
+  const t2 = await pageText(cdp)
+  check('409 后提示需要重新预览', t2.includes('可用时间已在其他会话更新') && t2.includes('重新点「预览」'))
+  const confirmGone = await evalJs(cdp, `![...document.querySelectorAll('button')].some(x=>x.textContent.includes('确认并保存'))`)
+  check('旧预览已失效（确认按钮消失）', confirmGone === true)
+  const selectedAfter = await evalJs(
+    cdp,
+    `(() => { const n=[...document.querySelectorAll('button[aria-pressed="true"]')].filter(b=>(b.getAttribute('aria-label')||'').startsWith(${JSON.stringify(day2 + ' ')})).length; return n })()`,
+  )
+  check('A 已选时段仍保留（2 个）', selectedAfter === 2, selectedAfter)
+  const dbAfterConflict = await getAvail()
+  check(
+    'B 的 day3 修改未被旧预览覆盖，day2 未被写入',
+    windowsOn(dbAfterConflict, day3).length === 1 && windowsOn(dbAfterConflict, day2).length === 0,
+    { day2: windowsOn(dbAfterConflict, day2), day3: windowsOn(dbAfterConflict, day3) },
+  )
+
+  // Fresh preview then confirm with the new version.
+  const p2 = await clickByText(cdp, '预览')
+  check('A 重新点击预览', p2.clicked === true, p2)
+  await sleep(1800)
+  const confirm2 = await evalJs(
+    cdp,
+    `(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('确认并保存')); return b ? b.textContent.trim() : null })()`,
+  )
+  const previewVersion2 = Number((confirm2?.match(/v(\d+)/) ?? [])[1])
+  check('新预览使用更新后的版本', Number.isInteger(previewVersion2) && previewVersion2 > previewVersion1, { previewVersion1, previewVersion2 })
+  const clickConfirm2 = await clickByText(cdp, '确认并保存', false)
+  check('A 确认新预览', clickConfirm2.clicked === true, clickConfirm2)
+  await sleep(2500)
+  const dbAfter2 = await getAvail()
+  const d2 = windowsOn(dbAfter2, day2)
+  check(
+    '重新预览后按最新版本保存成功（day2 09:00-11:00）',
+    d2.length === 1 && new Date(d2[0].startAt).toISOString().slice(11, 16) === '01:00' && new Date(d2[0].endAt).toISOString().slice(11, 16) === '03:00',
+    d2,
+  )
+
+  // ================= 3. Reuse last week preview invalidation =================
+  console.log('\n== 3. 复用上周：409 后旧预览失效，重新检查后才能保存 ==')
+  // Move to the next week. The week just filled (now fully covered, with
+  // windows on Mon-Thu) becomes "last week"; the next week is still empty, so
+  // the copy has something real to write.
+  const nav = await clickByText(cdp, '下一周 →')
+  check('A 切到下一周', nav.clicked === true, nav)
+  await sleep(1200)
+  const nextWeekStart = addDays(weekStart, 7)
+  const nextMonday = nextWeekStart
+  const nextSunday = addDays(nextWeekStart, 6)
+
+  // Reload so the reuse panel sees the full coverage created by the batch save.
+  await evalJs(cdp, `window.dispatchEvent(new Event('focus')); true`)
+  await sleep(1800)
+  const reuseBtn = await evalJs(
+    cdp,
+    `(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='检查上周并预览'); return b ? { disabled: b.disabled } : null })()`,
+  )
+  check('A 的「检查上周并预览」可用', reuseBtn !== null && reuseBtn.disabled === false, reuseBtn)
+  const rp1 = await clickByText(cdp, '检查上周并预览')
+  check('A 点击检查上周并预览', rp1.clicked === true, rp1)
+  await sleep(1800)
+  const reuseConfirm1 = await evalJs(
+    cdp,
+    `(() => { const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('确认复用')); return b ? { text: b.textContent.trim(), disabled: b.disabled } : null })()`,
+  )
+  check('A 看到复用预览', reuseConfirm1 !== null, reuseConfirm1)
+
+  // B bumps the version by saving next week's Sunday (outside the copied days).
+  const b4 = await getAvail()
+  const saveB4 = await putAvail(b4.availabilityVersion, inst(nextSunday, '00:00'), inst(addDays(nextSunday, 1), '00:00'), [
+    { startAt: inst(nextSunday, '10:00'), endAt: inst(nextSunday, '11:00') },
+  ])
+  check('B 保存下周日的时段（版本前进）', saveB4.status === 200, saveB4.json)
+
+  const clickReuseConfirm = await clickByText(cdp, '确认复用', false)
+  check('A 点击旧复用预览的确认按钮', clickReuseConfirm.clicked === true, clickReuseConfirm)
+  await sleep(2500)
+  const t3 = await pageText(cdp)
+  check('409 后提示需要重新检查上周', t3.includes('可用时间已在其他会话更新') && t3.includes('检查上周并预览'))
+  const reuseConfirmGone = await evalJs(cdp, `![...document.querySelectorAll('button')].some(x=>x.textContent.includes('确认复用'))`)
+  check('旧复用预览已失效（确认按钮消失）', reuseConfirmGone === true)
+  const dbAfterReuseConflict = await getAvail()
+  check(
+    'B 的下周日修改未被旧复用预览覆盖，下周一尚未被复制',
+    windowsOn(dbAfterReuseConflict, nextSunday).length === 1 && windowsOn(dbAfterReuseConflict, nextMonday).length === 0,
+    { nextSunday: windowsOn(dbAfterReuseConflict, nextSunday), nextMonday: windowsOn(dbAfterReuseConflict, nextMonday) },
+  )
+
+  const rp2 = await clickByText(cdp, '检查上周并预览')
+  check('A 重新检查上周', rp2.clicked === true, rp2)
+  await sleep(1800)
+  const clickReuseConfirm2 = await clickByText(cdp, '确认复用', false)
+  check('A 确认新的复用预览', clickReuseConfirm2.clicked === true, clickReuseConfirm2)
+  await sleep(2500)
+  const dbAfterReuse = await getAvail()
+  const nextMondayWindows = windowsOn(dbAfterReuse, nextMonday)
+  check(
+    '重新检查后按最新版本复用成功（下周一 18:00-21:00），B 的下周日修改保留',
+    nextMondayWindows.length === 1 && windowsOn(dbAfterReuse, nextSunday).length === 1,
+    { nextMonday: nextMondayWindows, nextSunday: windowsOn(dbAfterReuse, nextSunday) },
+  )
+
+  console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`)
+  cdp.close()
+  chrome.kill()
+  process.exit(fail === 0 ? 0 : 1)
+}
+
+main().catch((e) => {
+  console.error('FAILED:', e.message)
+  process.exit(2)
+})

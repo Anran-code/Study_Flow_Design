@@ -1,0 +1,169 @@
+// Run from the repository root against a freshly seeded, isolated demo database.
+// Requires Vite + API, Playwright and the same Python environment as the worker.
+const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
+const { chromium } = require('playwright')
+
+const origin = 'http://127.0.0.1:5173'
+const root = origin + '/api/workspaces/group-a/assignments/group-a-assignment'
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const show = (page, text) => page.getByText(text, { exact: false }).first().waitFor()
+const navigate = (page, name) => page.getByRole('link', { name, exact: true }).click()
+
+async function login(browser, user) {
+  const page = await browser.newPage({ timezoneId: 'UTC' })
+  page.setDefaultTimeout(12000)
+  await page.goto(origin + '/login')
+  await page.fill('input[autocomplete=username]', user)
+  await page.fill('input[type=password]', process.env.STUDYFLOW_DEMO_PASSWORD)
+  const response = page.waitForResponse('**/auth/login')
+  await page.click('button[type=submit]')
+  await page.waitForURL('**/availability')
+  return { page, csrf: (await (await response).json()).csrfToken }
+}
+
+async function runPlanning(page, algorithm, revision) {
+  const form = page.locator('form:has(select[name=algorithm])')
+  if (!(await form.isVisible())) await page.getByText('重新排程', { exact: true }).click()
+  await form.locator('select').selectOption(algorithm)
+  const result = page.waitForResponse('**/planning-runs')
+  await button(page, '生成新草案').click()
+  const response = await result
+  assert.equal(response.status(), 202, await response.text())
+  const request = response.request().postDataJSON()
+  assert.equal(request.operation, revision ? 'REPLAN' : 'GENERATE')
+  assert.equal(request.basePlanRevisionId, revision)
+  assert.equal(request.algorithm, algorithm)
+  assert.ok(request.planningBoundary.startAt.endsWith('+08:00'))
+  execFileSync(process.env.STUDYFLOW_TEST_PYTHON || 'python', ['-m', 'backend.app.planning.worker', '--once'], {
+    timeout: 30000, windowsHide: true, stdio: 'inherit',
+  })
+}
+
+async function verify(browser) {
+  const { page, csrf } = await login(browser, 'yong')
+  const plans = async () => (await page.request.get(root + '/plans')).json()
+  const confirm = button(page, '确认')
+  const retry = button(page, '用原请求核实是否已生效')
+  const refresh = button(page, '刷新当前版本')
+  const close = button(page, '关闭')
+  await navigate(page, '作业要求确认')
+  await page.getByPlaceholder(/提交不少于/).fill('检查计划确认结果')
+  await button(page, '添加要求').click()
+  await show(page, '还有 1 项要求待确认')
+  await navigate(page, '排程与计划确认')
+  await show(page, '作业要求或任务已变更')
+  assert.equal(await page.getByText('已过期', { exact: true }).count(), 1)
+  assert.equal(await confirm.count(), 0)
+  const member = (await login(browser, 'li')).page
+  await navigate(member, '排程与计划确认')
+  await show(member, '请联系小组管理者重新排程')
+  assert.equal(await member.locator('select[name=algorithm]').count(), 0)
+  await member.close()
+  console.log('PASS stale reasons, no stale confirmation, member read-only')
+
+  await runPlanning(page, 'LIGHTWEIGHT', null)
+  await show(page, '请先在“作业要求确认”页确认全部要求')
+  assert.equal(await confirm.count(), 0)
+  await navigate(page, '作业要求确认')
+  await confirm.click()
+  await button(page, '取消确认').waitFor()
+  assert.equal(await page.getByText('还有 1 项要求待确认').count(), 0)
+  await navigate(page, '排程与计划确认')
+  await runPlanning(page, 'LIGHTWEIGHT', null)
+  await confirm.waitFor()
+  assert.equal(await confirm.count(), 1)
+  assert.equal((await plans()).revisions.length, 0)
+  console.log('PASS real worker blocks unconfirmed requirements and generates after confirmation')
+
+  // Only the specified faults are injected. Successful commits and receipts use the real API.
+  const requests = []
+  let fault = 'violation'
+  await page.route('**/plan-confirmations', async route => {
+    const req = route.request()
+    requests.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() })
+    if (fault === 'violation') return route.fulfill({
+      status: 422, json: { error: { code: 'CONSTRAINT_VIOLATION', details: { violations: ['UNKNOWN_AVAILABILITY'] } } },
+    })
+    if (fault === 'gateway') return route.fulfill({ status: 503, body: 'Unavailable' })
+    if (fault === 'normal') return route.continue()
+    if (fault === 'afterCommit' || fault === 'disconnect') {
+      const committed = await route.fetch()
+      assert.equal(committed.status(), 200)
+      if (fault === 'disconnect') return route.abort()
+    }
+    return route.fulfill({ status: 503, json: { error: { code: 'CONFIRMATION_RETRYABLE' } } })
+  })
+  await confirm.click()
+  await show(page, '负责人尚未确认该时段是否可用')
+  assert.equal(await page.getByText('UNKNOWN_AVAILABILITY').count(), 0)
+  await close.click()
+  console.log('PASS Chinese explanation for unknown availability')
+
+  fault = 'gateway'
+  await confirm.click()
+  await retry.waitFor()
+  assert.ok(await confirm.isDisabled())
+  fault = 'persistent'
+  await retry.click()
+  await refresh.click()
+  await retry.waitFor()
+  await close.click()
+  assert.ok(await confirm.isEnabled())
+  assert.ok(requests[1].key)
+  assert.deepEqual(requests[1], requests[2])
+  assert.equal((await plans()).revisions.length, 0)
+  console.log('PASS repeated 503, same key and body, refresh and close without re-login')
+
+  fault = 'afterCommit'
+  await confirm.click()
+  await retry.waitFor()
+  fault = 'normal'
+  await retry.click()
+  await show(page, '已确认：正式版本 v1')
+  assert.deepEqual(requests[3], requests[4])
+  const v1 = await plans()
+  assert.equal(v1.revisions.length, 1)
+  console.log('PASS post-commit 503 replay created only v1')
+
+  const edit = await page.request.patch(root + '/tasks/group-a-task', {
+    headers: { 'X-CSRF-Token': csrf }, data: { durationSeconds: 5400 },
+  })
+  assert.equal(edit.status(), 200, await edit.text())
+  await button(page, '刷新草案与计划').click()
+  await show(page, '正式计划已更新')
+  await runPlanning(page, 'CP_SAT', v1.currentRevisionId)
+  await confirm.waitFor()
+  assert.equal((await plans()).currentRevisionId, v1.currentRevisionId)
+  fault = 'persistent'
+  await confirm.click()
+  await refresh.click()
+  await confirm.waitFor()
+  assert.ok(await retry.isVisible(), 'v1 belongs to a different draft')
+  assert.ok(await confirm.isDisabled())
+  assert.equal(await page.getByText(/已确认：正式版本/).count(), 0)
+  console.log('PASS refresh keeps unresolved confirmation when only an older plan exists')
+  fault = 'disconnect'
+  await retry.click()
+  await show(page, '请求没有收到响应')
+  await refresh.click()
+  await show(page, '已确认：正式版本 v2')
+  assert.equal(await retry.count(), 0)
+  assert.equal(requests.length, 7)
+  assert.deepEqual(requests[5], requests[6])
+  const history = (await plans()).revisions
+  assert.deepEqual(history.map(r => r.number), [1, 2])
+  assert.equal(history[1].proposal_id, requests[5].body.proposalId)
+  console.log('PASS replan on v1, post-commit disconnect, refresh matched v2 without resubmission')
+}
+
+async function main() {
+  assert.ok(process.env.STUDYFLOW_DEMO_PASSWORD, 'Set the isolated demo password before running')
+  const browser = await chromium.launch({ executablePath: process.env.STUDYFLOW_CHROME })
+  try {
+    await verify(browser)
+  } finally {
+    await browser.close()
+  }
+}
+main().catch(err => { console.error(err); process.exitCode = 1 })

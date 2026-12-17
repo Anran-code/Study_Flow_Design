@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.db import transaction
 from backend.app.main import app
 from backend.app.planning import service
 from backend.app.planning.worker import compute
@@ -52,7 +53,8 @@ def test_changes_invalidate_inflight_run_and_saved_proposal(manager, change):
     else:
         response = manager.post(ROOT + '/tasks/group-a-task/state', json={'state': 'IN_PROGRESS'})
         assert response.status_code == 200
-    assert manager.get(path).json()['status'] == 'STALE'
+    stale = manager.get(path).json()
+    assert stale['status'] == 'STALE' and stale['staleReasons'] == ['INPUT_CHANGED']
     result = complete(manager, inflight)
     assert result['error']['code'] == 'STALE_PROPOSAL' and not result['proposalId']
     confirm = manager.post(ROOT + '/plan-confirmations', headers={'Idempotency-Key': str(uuid4())}, json={
@@ -63,10 +65,29 @@ def test_changes_invalidate_inflight_run_and_saved_proposal(manager, change):
     assert not manager.get(ROOT + '/plans').json()['revisions']
 
 
+def test_proposals_explain_calendar_and_revision_changes_without_relabeling_applied(manager):
+    saved = complete(manager, queue(manager))
+    response = manager.post(ROOT + '/plan-confirmations', headers={'Idempotency-Key': str(uuid4())}, json={
+        'proposalId': 'group-a-proposal', 'expectedBasisToken': 'demo-basis',
+        'expectedBasePlanRevisionId': None,
+    })
+    assert response.status_code == 200
+    path = ROOT + '/plan-proposals'
+    assert manager.get(path + '/' + saved['proposalId']).json()['staleReasons'] == ['PLAN_CHANGED']
+    with transaction() as c:
+        c.execute("UPDATE calendar SET version=version+1 WHERE person_id='li'")
+    drafts = {p['proposalId']: p for p in manager.get(path).json()['proposals']}
+    assert drafts[saved['proposalId']]['status'] == 'STALE'
+    assert drafts[saved['proposalId']]['staleReasons'] == ['PLAN_CHANGED', 'AVAILABILITY_CHANGED']
+    assert drafts['group-a-proposal']['status'] == 'APPLIED'
+    assert drafts['group-a-proposal']['staleReasons'] == []
+
+
 def test_confirmed_requirement_and_dependency_flow_into_schedule(manager):
     requirement = manager.post(ROOT + '/requirements', json={'text': 'Verify results', 'source': 'USER_SUPPLEMENT'}).json()
     blocked = complete(manager, queue(manager))
     assert blocked['outcome']['kind'] == 'NEEDS_INPUT' and not blocked['proposalId']
+    assert blocked['outcome']['violations'][0]['code'] == 'UNCONFIRMED_REQUIREMENTS'
     assert blocked['outcome']['violations'][0]['requirementIds'] == [requirement['id']]
     confirmed = manager.post(ROOT + '/requirements/' + requirement['id'] + '/confirmation', json={'confirmed': True})
     assert confirmed.json()['confirmed']

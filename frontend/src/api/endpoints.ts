@@ -21,6 +21,7 @@ export const availabilityApi = {
 }
 
 export const plansApi = {
+  runs: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/planning-runs`,
   proposals: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plan-proposals`,
   confirm: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plan-confirmations`,
   list: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plans`,

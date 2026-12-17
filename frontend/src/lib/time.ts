@@ -22,6 +22,11 @@ export function formatShanghai(value: string, withDate = true): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time}`
 }
 
+/** A datetime-local input has no zone. Preserve wall-clock seconds when editing. */
+export function toShanghaiInput(value: string): string {
+  return new Date(parseInstant(value).getTime() + SHANGHAI_OFFSET_MS).toISOString().slice(0, 19)
+}
+
 /** YYYY-MM-DD in Asia/Shanghai. */
 export function shanghaiDateKey(value: string): string {
   return formatShanghai(value).slice(0, 10)

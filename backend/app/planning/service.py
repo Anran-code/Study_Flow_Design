@@ -165,13 +165,20 @@ def finish(run, result=None, error=None, diagnostics=None):
 
 
 def proposal_view(c,p,assignment):
-    stale = p['input_version'] != assignment['input_version'] or p['base_revision_id'] != assignment['current_revision_id']
-    for pid,version in p['calendar_versions'].items():
-        cal = c.execute('SELECT version FROM calendar WHERE person_id=%s',(pid,)).fetchone()
-        stale |= not cal or cal['version'] != version
+    reasons = []
+    if p['status'] in ('PENDING', 'STALE'):
+        if p['input_version'] != assignment['input_version']:
+            reasons.append('INPUT_CHANGED')
+        if p['base_revision_id'] != assignment['current_revision_id']:
+            reasons.append('PLAN_CHANGED')
+        versions = p['calendar_versions']
+        calendars = c.execute('SELECT person_id,version FROM calendar WHERE person_id=ANY(%s)',
+                              (list(versions),)).fetchall()
+        if {row['person_id']: row['version'] for row in calendars} != versions:
+            reasons.append('AVAILABILITY_CHANGED')
     r = c.execute('SELECT id,outcome FROM planning_run WHERE proposal_id=%s',(p['id'],)).fetchone()
     return {'proposalId':p['id'],'basisToken':p['basis_token'],'basePlanRevisionId':p['base_revision_id'],
-            'status':'STALE' if stale and p['status']=='PENDING' else p['status'], 'blocks':p['blocks'],
+            'status':'STALE' if reasons else p['status'], 'staleReasons':reasons, 'blocks':p['blocks'],
             'planningBoundary':p['boundary'],'runId':r['id'] if r else None,
             'diff':r['outcome'].get('diff') if r else None,'currentPlanRevisionId':assignment['current_revision_id']}
 

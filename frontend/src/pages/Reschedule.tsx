@@ -1,0 +1,179 @@
+import { useState, type FormEvent } from 'react'
+import type { Interval } from '../api/types'
+import { violationLabel } from '../lib/planning'
+import { formatShanghai, toShanghaiInput } from '../lib/time'
+import { usePlanningRun, type Run } from './usePlanningRun'
+
+function explain(run: Run) {
+  if (run.status === 'TIMED_OUT') return '排程超时，请稍后再试。'
+  if (run.status === 'CANCELLED') return '本次排程已取消。'
+  if (run.error?.code === 'STALE_PROPOSAL') return '排程期间输入已变更，请刷新后重新排程。'
+  const outcome = run.outcome
+  if (outcome?.kind === 'NEEDS_INPUT') {
+    const codes = new Set(outcome.violations?.map((v) => v.code))
+    if (outcome.reason === 'FIXED_CONFLICT' || !codes.size) codes.add(outcome.reason ?? '')
+    return [...codes].map(violationLabel).join('。')
+  }
+  if (outcome?.kind === 'NOT_FOUND') return '搜索预算内未找到方案，可以更换算法或调整时间范围。'
+  if (outcome?.kind === 'INFEASIBLE') return '当前约束下没有可行排程，请检查任务工时、截止时间和可用时间。'
+  return '未生成新草案，请刷新后重试。'
+}
+
+const modelReasons: Record<string, string> = {
+  AI_DISABLED: '服务端未启用 AI',
+  EMPTY_INTENT: '没有填写偏好',
+  INSUFFICIENT_TIME: '剩余排程时间不足以调用模型',
+  CONFIGURATION_MISSING: '服务端未配置模型或密钥',
+  CONFIGURATION_INVALID: '模型配置无效',
+  BUDGET_UNAVAILABLE: '本次 AI 调用的预算不足',
+  MODEL_TIMEOUT: '模型响应超时',
+  PROVIDER_AUTH: '模型服务认证失败',
+  PROVIDER_BALANCE: '模型服务账户余额不足',
+  RATE_LIMITED: '模型服务繁忙',
+  INVALID_MODEL_OUTPUT: '未能从模型回复中识别有效偏好',
+  PROVIDER_ERROR: '模型服务暂不可用',
+}
+
+function ModelResult({ run }: { run: Run }) {
+  const model = run.diagnostics?.model
+  if (!model || model.status === 'SKIPPED' || model.reasonCode === 'STRUCTURED_PREFERENCE') return null
+  const choice = run.diagnostics?.preference === 'KEEP_CURRENT' ? '尽量保留原安排' : '尽早完成'
+  if (model.status === 'OK') return <p role="status">AI 识别的偏好为“{choice}”。</p>
+  return (
+    <p className="alert alert-warn" role="status">
+      {modelReasons[model.reasonCode] ?? 'AI 偏好未采用'}，已按“{choice}”继续排程。
+    </p>
+  )
+}
+
+interface Props {
+  url: string
+  revisionId: string | null
+  boundary?: Interval
+  deadline: string
+  disabled: boolean
+  onReady: () => void
+}
+
+export function Reschedule({ url, revisionId, boundary, deadline, disabled, onReady }: Props) {
+  const { busy, pending, run, error, send, dismiss } = usePlanningRun(url, onReady)
+  const [invalid, setInvalid] = useState('')
+  const waiting = !!pending && !busy && (!!error || 'body' in pending)
+  const active = waiting ? null : pending
+  const usePrevious = boundary && Date.parse(boundary.endAt) > Date.now()
+  const [openedAt] = useState(() => new Date().toISOString())
+  const start = usePrevious ? boundary.startAt : openedAt
+  const end = usePrevious ? boundary.endAt : deadline
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending || disabled || busy) return
+    const form = new FormData(event.currentTarget)
+    const startAt = form.get('start') + '+08:00'
+    const endAt = form.get('end') + '+08:00'
+    if (Date.parse(endAt) <= Math.max(Date.now(), Date.parse(startAt))) {
+      setInvalid(violationLabel('INVALID_BOUNDARY'))
+      return
+    }
+    const ai = form.get('preference') === 'AI'
+    const intentText = ai ? String(form.get('intent')).trim() : ''
+    if (ai && !intentText) {
+      setInvalid('请简述排程偏好，或选择下拉菜单中的固定偏好。')
+      return
+    }
+    setInvalid('')
+    void send({ body: {
+      clientRequestId: crypto.randomUUID(),
+      operation: revisionId ? 'REPLAN' : 'GENERATE',
+      basePlanRevisionId: revisionId,
+      planningBoundary: { startAt, endAt, source: 'USER_LIMIT' },
+      algorithm: String(form.get('algorithm')),
+      preference: ai ? null : String(form.get('preference')),
+      assistantEnabled: ai,
+      intentText,
+    } })
+  }
+
+  return (
+    <section className="card planner">
+      <h2>{revisionId ? '重新排程' : '首次排程'}</h2>
+      <p className="muted">
+        {revisionId ? '以当前正式版本为基础，生成后可逐项对比。' : '按最新任务和成员可用时间生成草案。'}
+        时间均为北京时间，截止日期仍以作业和任务的约束为准。
+      </p>
+      <form onSubmit={submit}>
+        <fieldset className="form-row" disabled={disabled || !!pending || busy}>
+          <label>
+            开始时间
+            <input required type="datetime-local" step="1" name="start" defaultValue={toShanghaiInput(start)} />
+          </label>
+          <label>
+            结束时间
+            <input required type="datetime-local" step="1" name="end" defaultValue={end ? toShanghaiInput(end) : ''} />
+          </label>
+          <label>
+            排程算法
+            <select name="algorithm" required defaultValue="">
+              <option value="" disabled>请选择算法</option>
+              <option value="LIGHTWEIGHT">轻量排程</option>
+              <option value="CP_SAT">CP-SAT</option>
+            </select>
+          </label>
+          <Preference replan={!!revisionId} />
+          <button className="primary">{active ? '排程中…' : '生成新草案'}</button>
+        </fieldset>
+      </form>
+      {invalid && <p className="alert alert-error" role="alert">{invalid}</p>}
+      {active && <p role="status">{'body' in active ? '正在提交…' : run?.status === 'RUNNING' ? '正在计算任务安排…' : '已受理，正在等待排程结果…'}</p>}
+      {waiting && pending ? (
+        <div className="alert alert-warn" role="alert">
+          {error || '上一次排程的结果尚未核实。请用原请求继续。'}
+          {'body' in pending && (
+            <div>
+              {pending.body.algorithm === 'LIGHTWEIGHT' ? '轻量排程' : 'CP-SAT'} ·{' '}
+              {formatShanghai(pending.body.planningBoundary.startAt, true, true)} –{' '}
+              {formatShanghai(pending.body.planningBoundary.endAt, true, true)}
+              {pending.body.assistantEnabled && ' · 已选择 AI 解析偏好'}
+            </div>
+          )}
+          <div className="actions">
+            <button className="primary" disabled={disabled} onClick={() => void send(pending)}>
+              {'body' in pending ? '用原请求核实排程' : '继续查询进度'}
+            </button>
+            <button onClick={dismiss}>停止核实</button>
+          </div>
+        </div>
+      ) : error && <p className="alert alert-warn" role="alert">{error}</p>}
+      {run && !pending && !error && (
+        <>
+          <ModelResult run={run} />
+          {!run.proposalId && <p className="alert alert-warn" role="status">{explain(run)}</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Preference({ replan }: { replan: boolean }) {
+  const [ai, setAi] = useState(false)
+  return (
+    <>
+      <label>
+        排程偏好
+        <select name="preference" defaultValue={replan ? 'KEEP_CURRENT' : 'EARLY_FINISH'}
+          onChange={(e) => setAi(e.target.value === 'AI')}>
+          {replan && <option value="KEEP_CURRENT">尽量保留原安排</option>}
+          <option value="EARLY_FINISH">尽早完成</option>
+          <option value="AI">AI 解析偏好</option>
+        </select>
+      </label>
+      {ai && (
+        <label className="planner-intent">
+          偏好描述
+          <input name="intent" required maxLength={2000} placeholder={replan ? '例如，尽量不调整原来的安排' : '例如，尽量提前完成'} />
+          <span>仅将这句话发给配置的模型，请勿填写隐私信息。AI 仅识别偏好，服务不可用时自动采用默认规则。</span>
+        </label>
+      )}
+    </>
+  )
+}

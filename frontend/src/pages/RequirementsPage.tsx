@@ -85,7 +85,8 @@ export function RequirementsPage() {
         <div>
           <h1>作业要求确认</h1>
           <p className="muted">
-            确认前的要求不会进入正式规划输入。原文要求必须标注出处，用户补充的要求单独标识。
+            只要有一项要求未确认，就不能生成或重排草案。请管理者全部确认后再排程，已有正式计划不受影响。
+            原文要求必须标注出处，用户补充的要求单独标识。
           </p>
         </div>
         <div className="version-badge">
@@ -94,6 +95,11 @@ export function RequirementsPage() {
       </header>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {confirmed < requirements.length && (
+        <div className="alert alert-warn" role="status">
+          还有 {requirements.length - confirmed} 项要求待确认。确认后，这些要求才会作为正式输入，才能继续排程。
+        </div>
+      )}
 
       <section className="card">
         <h2>新增要求</h2>

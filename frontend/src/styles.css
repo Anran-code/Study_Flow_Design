@@ -293,8 +293,50 @@ select {
   margin: 6px 0;
   padding-left: 20px;
 }
-.failure .actions button {
+.failure .actions button:not(.primary) {
   color: var(--text);
+}
+
+.expired-list {
+  max-height: 12rem;
+  overflow: auto;
+}
+.expired-drafts summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.duration-edit input {
+  width: 6em;
+}
+.duration-edit button {
+  margin-left: 4px;
+}
+.planner fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.planner p {
+  margin: 8px 0;
+}
+.planner .planner-intent {
+  flex: 1 1 100%;
+  gap: 6px;
+}
+.planner-intent input {
+  font-size: 14px;
+}
+.plan-diff > div {
+  padding: 6px 0;
+}
+.plan-diff > div + div {
+  border-top: 1px solid var(--line);
+}
+.plan-diff summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-top: 8px;
 }
 
 /* -------------------------------------------------------------- chips ---- */

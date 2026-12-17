@@ -21,13 +21,14 @@ export const availabilityApi = {
 }
 
 export const plansApi = {
+  runs: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/planning-runs`,
+  proposals: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plan-proposals`,
   confirm: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plan-confirmations`,
   list: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plans`,
   detail: (wid: string, aid: string, rid: string) => `${base}/workspaces/${wid}/assignments/${aid}/plans/${rid}`,
   notifications: `${base}/me/notifications`,
 }
 
-/** D-01 contract — backend/app/collaboration/ not implemented yet. */
 export const collaborationApi = {
   assignments: (wid: string) => `${base}/workspaces/${wid}/assignments`,
   assignment: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}`,

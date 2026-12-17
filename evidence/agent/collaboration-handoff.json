@@ -1,0 +1,145 @@
+{
+  "executedAt": "2026-12-11T08:50:47.699988+00:00",
+  "collaborationRef": "252f908b3ae440217551efc0b0c916ae447f709d",
+  "scope": "Schema and service contract only, not approval of collaboration API permissions or UI.",
+  "migrationOrder": [
+    "001",
+    "002",
+    "004",
+    "003"
+  ],
+  "unconfirmed": {
+    "runId": "63674daf-713d-490b-9fa0-d84676017f49",
+    "status": "COMPLETED",
+    "outcome": {
+      "kind": "NEEDS_INPUT",
+      "reason": "INPUT_INVALID",
+      "violations": [
+        {
+          "code": "UNCONFIRMED_REQUIREMENTS",
+          "requirementIds": [
+            "req"
+          ]
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": null,
+    "acceptedAt": "2026-12-11 16:50:45.662991+08:00",
+    "deadlineAt": "2026-12-11 16:51:45.662991+08:00",
+    "startedAt": "2026-12-11 16:50:45.798977+08:00",
+    "finishedAt": "2026-12-11 16:50:46.292125+08:00",
+    "diagnostics": {
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies"
+      ]
+    }
+  },
+  "generated": {
+    "runId": "d647a281-3d3b-4ae6-9819-f76147bbbc5a",
+    "status": "COMPLETED",
+    "outcome": {
+      "diff": {
+        "changes": [
+          {
+            "after": {
+              "endAt": "2026-12-13T10:00:00+00:00",
+              "taskId": "group-a-task",
+              "startAt": "2026-12-13T09:00:00+00:00",
+              "personId": "li"
+            },
+            "before": null,
+            "taskId": "group-a-task"
+          }
+        ],
+        "movedTaskCount": 0,
+        "totalShiftSeconds": 0
+      },
+      "kind": "FEASIBLE",
+      "diagnostics": {
+        "algorithm": "LIGHTWEIGHT",
+        "solverStatus": "BOUNDED_SEARCH",
+        "elapsedSeconds": 0.0
+      },
+      "candidateBlocks": [
+        {
+          "endAt": "2026-12-13T10:00:00+00:00",
+          "taskId": "group-a-task",
+          "startAt": "2026-12-13T09:00:00+00:00",
+          "personId": "li"
+        }
+      ]
+    },
+    "error": null,
+    "proposalId": "61ce7127-2217-42af-8c5e-fc73b1b4acc3",
+    "acceptedAt": "2026-12-11 16:50:46.580542+08:00",
+    "deadlineAt": "2026-12-11 16:51:46.580542+08:00",
+    "startedAt": "2026-12-11 16:50:46.741541+08:00",
+    "finishedAt": "2026-12-11 16:50:47.321850+08:00",
+    "diagnostics": {
+      "model": {
+        "cost": "unknown",
+        "calls": 0,
+        "status": "FALLBACK",
+        "reasonCode": "AI_DISABLED"
+      },
+      "tools": [
+        "get_assignment_requirements",
+        "get_team_availability",
+        "validate_task_dependencies",
+        "simulate_schedule",
+        "create_plan_proposal"
+      ],
+      "preference": "EARLY_FINISH"
+    }
+  },
+  "proposal": {
+    "proposalId": "61ce7127-2217-42af-8c5e-fc73b1b4acc3",
+    "basisToken": "0756cbed-28c0-4107-a5bb-4924b34ef490",
+    "basePlanRevisionId": null,
+    "status": "PENDING",
+    "blocks": [
+      {
+        "endAt": "2026-12-13T10:00:00+00:00",
+        "taskId": "group-a-task",
+        "startAt": "2026-12-13T09:00:00+00:00",
+        "personId": "li"
+      }
+    ],
+    "planningBoundary": {
+      "endAt": "2026-12-13T13:00:00Z",
+      "source": "USER_LIMIT",
+      "startAt": "2026-12-13T09:00:00Z"
+    },
+    "runId": "d647a281-3d3b-4ae6-9819-f76147bbbc5a",
+    "diff": {
+      "changes": [
+        {
+          "after": {
+            "endAt": "2026-12-13T10:00:00+00:00",
+            "taskId": "group-a-task",
+            "startAt": "2026-12-13T09:00:00+00:00",
+            "personId": "li"
+          },
+          "before": null,
+          "taskId": "group-a-task"
+        }
+      ],
+      "movedTaskCount": 0,
+      "totalShiftSeconds": 0
+    },
+    "currentPlanRevisionId": null
+  },
+  "receipt": {
+    "revisionId": "302ee475-3dcc-4a31-91f8-07200373de42",
+    "revisionNumber": 1,
+    "confirmedBy": "yong",
+    "confirmedAt": "2026-12-11T16:50:47.608272+08:00",
+    "changeSummary": {
+      "previousRevisionId": null,
+      "blockCount": 1
+    }
+  }
+}

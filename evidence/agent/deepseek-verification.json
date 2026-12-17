@@ -1,0 +1,49 @@
+{
+  "runner": "scripts/check_deepseek.py",
+  "testedVersion": "156233af7f4131964f6a684af2ea1c61b65d53c6",
+  "scope": "Single synthetic replan via FastAPI TestClient and a real planning worker. Live model timing is one sample. Cost is a local estimate.",
+  "live": {
+    "reportModifiedAt": "2026-12-17T19:40:16+08:00",
+    "sourceSha256": "3b09146da2a9969e2b7557c301c07cbb3269454dccaff5ba44c6fe2765622406",
+    "result": {
+      "runStatus": "COMPLETED",
+      "outcome": "FEASIBLE",
+      "modelStatus": "OK",
+      "reason": "VALID_PREFERENCE",
+      "preference": "EARLY_FINISH",
+      "calls": 1,
+      "model": "deepseek-flash",
+      "elapsedSeconds": 0.5779999999795109,
+      "inputTokens": 101,
+      "outputTokens": 10,
+      "estimatedCostCNY": "0.000282",
+      "draftCreated": true,
+      "replayMatched": true,
+      "originalPlanIntact": true,
+      "mode": "live",
+      "passed": true
+    }
+  },
+  "offline": {
+    "reportModifiedAt": "2026-12-17T19:31:33+08:00",
+    "sourceSha256": "0afb46a6de1c5848fcdf4fd4726bb42fbf45fa0210e882be3ec6347018d66e4e",
+    "result": {
+      "runStatus": "COMPLETED",
+      "outcome": "FEASIBLE",
+      "modelStatus": "FALLBACK",
+      "reason": "CONFIGURATION_MISSING",
+      "preference": "KEEP_CURRENT",
+      "calls": 0,
+      "model": null,
+      "elapsedSeconds": null,
+      "inputTokens": null,
+      "outputTokens": null,
+      "estimatedCostCNY": "unknown",
+      "draftCreated": true,
+      "replayMatched": true,
+      "originalPlanIntact": true,
+      "mode": "offline",
+      "passed": true
+    }
+  }
+}

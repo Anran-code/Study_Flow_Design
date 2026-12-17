@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api/client'
 import { collaborationApi, plansApi } from '../api/endpoints'
 import type { ConfirmBody, ConfirmReceipt, Interval, PlanDetail, PlansResponse, Task } from '../api/types'
 import { formatShanghai } from '../lib/time'
 import { Reschedule } from './Reschedule'
+import { DraftBlocks, type Block, type PlanDiff } from './DraftBlocks'
 import { violationLabel } from '../lib/planning'
 
 /**
@@ -27,8 +28,8 @@ interface ProposalView {
   staleReasons?: string[]
   planningBoundary: Interval
   runId: string | null
-  blocks: Array<Interval & { taskId: string; personId: string }>
-  diff: { movedTaskCount: number } | null
+  blocks: Block[]
+  diff: PlanDiff | null
 }
 
 interface PendingConfirmation {
@@ -75,16 +76,23 @@ export function PlanPage({
   const [plans, setPlans] = useState<PlansResponse | null>(null)
   const [proposals, setProposals] = useState<ProposalView[]>([])
   const [titles, setTitles] = useState(new Map<string, string>())
+  const [deadline, setDeadline] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [detail, setDetail] = useState<PlanDetail | null>(null)
   const [receipt, setReceipt] = useState<ConfirmReceipt | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState(false)
+  const latestRead = useRef(0)
   const pending = proposals.filter((p) => p.status === 'PENDING')
   const stale = proposals.filter((p) => p.status === 'STALE')
 
+  const activeProposal = plans?.revisions.find((r) => r.id === plans.currentRevisionId)?.proposal_id
+  const previous = proposals.find((p) => p.proposalId === activeProposal) ?? stale[0] ?? pending[0]
+
   const load = useCallback(async (signal?: AbortSignal) => {
+    // A completed run and a manual refresh can finish in the opposite order.
+    const read = ++latestRead.current
     setLoading(true)
     try {
       const [result, drafts, tasks] = await Promise.all([
@@ -95,17 +103,19 @@ export function PlanPage({
       const current = result.currentRevisionId
         ? await api.get<PlanDetail>(plansApi.detail(workspaceId, assignmentId, result.currentRevisionId), { signal })
         : null
-      if (signal?.aborted) return
+      if (signal?.aborted || read !== latestRead.current) return
       setPlans(result)
       setDetail(current)
       setProposals(drafts.proposals)
+      const lastDeadline = Math.max(...tasks.tasks.map((t) => Date.parse(t.deadline)))
+      setDeadline(Number.isFinite(lastDeadline) ? new Date(lastDeadline).toISOString() : '')
       setTitles(new Map(tasks.tasks.map((t) => [t.id, t.title || t.id])))
       setLoadFailed(false)
       return result
     } catch {
-      if (!signal?.aborted) setLoadFailed(true)
+      if (!signal?.aborted && read === latestRead.current) setLoadFailed(true)
     } finally {
-      if (!signal?.aborted) setLoading(false)
+      if (!signal?.aborted && read === latestRead.current) setLoading(false)
     }
   }, [workspaceId, assignmentId])
 
@@ -188,6 +198,18 @@ export function PlanPage({
         </div>
       )}
 
+      {canConfirm && plans && (
+        <Reschedule
+          key={plans.currentRevisionId ?? 'initial'}
+          url={plansApi.runs(workspaceId, assignmentId)}
+          revisionId={plans.currentRevisionId}
+          boundary={previous?.planningBoundary}
+          deadline={deadline}
+          disabled={busy || loading || loadFailed || !!failure?.retry}
+          onReady={load}
+        />
+      )}
+
       <section className="card">
         <h2>待确认草案</h2>
         {loading || loadFailed ? (
@@ -210,18 +232,15 @@ export function PlanPage({
                   <td>
                     <strong>{p.runId ? (p.basePlanRevisionId ? '重排草案' : '排程草案') : '演示样例'}</strong>
                     <div className="muted">{p.runId ? p.proposalId.slice(0, 8) : '非算法生成'}</div>
-                    {p.basePlanRevisionId && p.diff && <div>调整了 {p.diff.movedTaskCount} 项任务</div>}
+                    {p.basePlanRevisionId && p.diff && (
+                      <div>调整 {p.diff.movedTaskCount} · 新增 {p.diff.changes.length - p.diff.movedTaskCount} · 移除 {p.diff.removed?.length ?? 0}</div>
+                    )}
                   </td>
                   <td>
                     <ProposalStatus status={p.status} />
                   </td>
                   <td>
-                    {p.blocks.map((b) => (
-                      <div key={b.taskId}>
-                        {titles.get(b.taskId) ?? b.taskId} · {b.personId}
-                        <div className="muted">{formatShanghai(b.startAt)} – {formatShanghai(b.endAt)}</div>
-                      </div>
-                    ))}
+                    <DraftBlocks blocks={p.blocks} diff={p.basePlanRevisionId ? p.diff : null} titles={titles} />
                   </td>
                   <td>
                     <button
@@ -264,15 +283,7 @@ export function PlanPage({
               </details>
             ))}
           </div>
-          {canConfirm ? (
-            <Reschedule
-              url={plansApi.runs(workspaceId, assignmentId)}
-              revisionId={plans.currentRevisionId}
-              boundary={stale[0].planningBoundary}
-              disabled={busy || loading || loadFailed || !!failure?.retry}
-              onReady={load}
-            />
-          ) : <p>请联系小组管理者重新排程。</p>}
+          {!canConfirm && <p>请联系小组管理者重新排程。</p>}
         </section>
       )}
 
@@ -304,7 +315,7 @@ export function PlanPage({
                     </td>
                     <td>{b.person_id}</td>
                     <td>
-                      {formatShanghai(b.start_at)} – {formatShanghai(b.end_at)}
+                      {formatShanghai(b.start_at, true, true)} – {formatShanghai(b.end_at, true, true)}
                     </td>
                   </tr>
                 ))}

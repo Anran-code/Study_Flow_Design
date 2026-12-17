@@ -15,10 +15,12 @@ def diff(basis, blocks):
     old = {b['taskId']: b for b in basis.get('oldBlocks', [])}
     changes = []
     for b in blocks:
-        previous = old.get(b['taskId'])
+        previous = old.pop(b['taskId'], None)
         if previous is None or b['personId'] != previous['personId'] or any(seconds(b[k]) != seconds(previous[k]) for k in ('startAt', 'endAt')):
             changes.append({'taskId': b['taskId'], 'before': previous, 'after': b})
-    return {'changes': changes, 'movedTaskCount': sum(x['before'] is not None for x in changes),
+    # Preserve the original change format. Removed tasks have no candidate block.
+    return {'changes': changes, 'removed': list(old.values()),
+            'movedTaskCount': sum(x['before'] is not None for x in changes),
             'totalShiftSeconds': sum(abs(seconds(x['after']['startAt'])-seconds(x['before']['startAt'])) for x in changes if x['before'])}
 
 

@@ -1,6 +1,6 @@
 from copy import deepcopy
 import pytest
-from backend.app.scheduling.solver import solve
+from backend.app.scheduling.solver import diff, solve
 from backend.app.scheduling.rules import validate_candidate, seconds
 from .cases import cases,basis,task,window,at
 
@@ -80,6 +80,21 @@ def test_keep_current_moves_only_changed_task():
     y=next(x for x in r['candidateBlocks'] if x['taskId']=='Y')
     assert seconds(y['startAt'])==seconds(at(10))
     assert r['diff']['movedTaskCount']==1
+
+
+def test_diff_separates_changed_added_and_removed_blocks_by_instant():
+    old = dict(taskId='x', personId='li', startAt='2026-12-17T09:00:00+08:00', endAt='2026-12-17T10:00:00+08:00')
+    before = [old, dict(old, taskId='y'), dict(old, taskId='z')]
+    after = [dict(old, startAt='2026-12-17T01:00:00Z'),
+             dict(old, taskId='y', personId='dong', startAt='2026-12-17T09:00:01+08:00'),
+             dict(old, taskId='new')]
+    result = diff({'oldBlocks': before}, after)
+    assert result['changes'] == [
+        {'taskId': 'y', 'before': before[1], 'after': after[1]},
+        {'taskId': 'new', 'before': None, 'after': after[2]},
+    ]
+    assert result['removed'] == [before[2]]
+    assert result['totalShiftSeconds'] == 1 and result['movedTaskCount'] == 1
 
 
 def test_zero_search_budget_is_not_infeasible():

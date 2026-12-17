@@ -24,8 +24,7 @@ async function login(browser, user) {
 
 async function runPlanning(page, algorithm, revision) {
   const form = page.locator('form:has(select[name=algorithm])')
-  if (!(await form.isVisible())) await page.getByText('重新排程', { exact: true }).click()
-  await form.locator('select').selectOption(algorithm)
+  await form.locator('select[name=algorithm]').selectOption(algorithm)
   const result = page.waitForResponse('**/planning-runs')
   await button(page, '生成新草案').click()
   const response = await result
@@ -35,6 +34,10 @@ async function runPlanning(page, algorithm, revision) {
   assert.equal(request.basePlanRevisionId, revision)
   assert.equal(request.algorithm, algorithm)
   assert.ok(request.planningBoundary.startAt.endsWith('+08:00'))
+  runWorker()
+}
+
+function runWorker() {
   execFileSync(process.env.STUDYFLOW_TEST_PYTHON || 'python', ['-m', 'backend.app.planning.worker', '--once'], {
     timeout: 30000, windowsHide: true, stdio: 'inherit',
   })
@@ -157,11 +160,110 @@ async function verify(browser) {
   console.log('PASS replan on v1, post-commit disconnect, refresh matched v2 without resubmission')
 }
 
+// --fresh exercises the path without a pending or stale draft. AI is disabled
+// for this scenario even if a developer has a live key in their environment.
+async function verifyFresh(browser) {
+  process.env.STUDYFLOW_AI_ENABLED = 'false'
+  const { page, csrf } = await login(browser, 'yong')
+  const setup = await page.request.post(root + '/plan-proposals/group-a-proposal/withdraw', {
+    headers: { 'X-CSRF-Token': csrf },
+  })
+  assert.ok(setup.ok(), 'Use a fresh isolated demo schema')
+  const plans = async () => (await page.request.get(root + '/plans')).json()
+  const drafts = async () => (await (await page.request.get(root + '/plan-proposals')).json()).proposals
+  const create = button(page, '生成新草案')
+  const confirm = button(page, '确认')
+  const posted = []
+  let id
+  await navigate(page, '排程与计划确认')
+  await show(page, '首次排程')
+  assert.equal(await page.locator('.expired-drafts').count(), 0)
+  await page.selectOption('[name=algorithm]', 'LIGHTWEIGHT')
+
+  await page.route('**/planning-runs', async route => {
+    posted.push(route.request().postDataJSON())
+    if (posted.length === 1) {
+      const accepted = await route.fetch()
+      assert.equal(accepted.status(), 202)
+      id = (await accepted.json()).runId
+      return route.abort()
+    }
+    return route.continue()
+  })
+  await create.click()
+  await button(page, '用原请求核实排程').waitFor()
+  assert.ok(await create.isDisabled())
+  runWorker()
+  const saved = (await drafts()).filter(p => p.status === 'PENDING')
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].runId, id)
+  assert.equal(posted[0].operation, 'GENERATE')
+  assert.equal(posted[0].basePlanRevisionId, null)
+  assert.equal(posted[0].assistantEnabled, false)
+  await navigate(page, '任务与依赖')
+  await navigate(page, '排程与计划确认')
+  const response = page.waitForResponse('**/planning-runs')
+  await button(page, '用原请求核实排程').click()
+  const recovered = await (await response).json()
+  assert.deepEqual(posted[1], posted[0])
+  assert.equal(recovered.runId, id)
+  assert.equal(recovered.proposalId, saved[0].proposalId)
+  await confirm.click()
+  await show(page, '已确认：正式版本 v1')
+  assert.equal((await drafts()).filter(p => p.runId).length, 1)
+  const v1 = await plans()
+  assert.equal(v1.revisions.length, 1)
+  console.log('PASS fresh generation, lost POST response, same intent after navigation, one run and v1')
+
+  await navigate(page, '任务与依赖')
+  await button(page, '修改工时').click()
+  await page.fill('[name=hours]', '1.5')
+  await button(page, '保存工时').click()
+  await show(page, '1.5 小时')
+  await navigate(page, '排程与计划确认')
+  await page.getByRole('heading', { name: '重新排程' }).waitFor()
+  assert.equal(await page.locator('.expired-drafts').count(), 0)
+  assert.equal(await page.locator('[name=preference]').inputValue(), 'KEEP_CURRENT')
+  await page.selectOption('[name=algorithm]', 'CP_SAT')
+  await page.selectOption('[name=preference]', 'AI')
+  await page.fill('[name=intent]', '尽量不要调整原安排')
+  let reads = 0
+  await page.route('**/planning-runs/*', async route => {
+    if (++reads === 1) return route.fulfill({ status: 503, body: 'Unavailable' })
+    return route.continue()
+  })
+  await create.click()
+  await button(page, '继续查询进度').waitFor()
+  assert.equal(posted[2].operation, 'REPLAN')
+  assert.equal(posted[2].basePlanRevisionId, v1.currentRevisionId)
+  assert.ok(posted[2].assistantEnabled && !posted[2].preference)
+  assert.notEqual(posted[2].clientRequestId, posted[0].clientRequestId)
+  runWorker()
+  await button(page, '继续查询进度').click()
+  await show(page, '已按“尽量保留原安排”继续排程')
+  await show(page, '工时变更')
+  const diff = await page.locator('.plan-diff').innerText()
+  assert.match(diff, /原安排.*17:00:00.*18:00:00/)
+  assert.match(diff, /新安排.*17:00:00.*18:30:00/)
+  assert.equal(posted.length, 3)
+  assert.equal(reads, 2)
+  assert.equal((await plans()).currentRevisionId, v1.currentRevisionId)
+  if (process.env.STUDYFLOW_TEST_SCREENSHOT) {
+    await page.screenshot({ path: process.env.STUDYFLOW_TEST_SCREENSHOT, fullPage: true })
+  }
+  await confirm.click()
+  await show(page, '已确认：正式版本 v2')
+  assert.deepEqual((await plans()).revisions.map(r => r.number), [1, 2])
+  assert.equal((await drafts()).filter(p => p.runId).length, 2)
+  console.log('PASS normal replan, duration edit, AI fallback, GET retry, exact diff and v2')
+}
+
 async function main() {
   assert.ok(process.env.STUDYFLOW_DEMO_PASSWORD, 'Set the isolated demo password before running')
   const browser = await chromium.launch({ executablePath: process.env.STUDYFLOW_CHROME })
   try {
-    await verify(browser)
+    if (process.argv.includes('--fresh')) await verifyFresh(browser)
+    else await verify(browser)
   } finally {
     await browser.close()
   }

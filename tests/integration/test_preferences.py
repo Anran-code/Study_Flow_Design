@@ -1,14 +1,18 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 import json
 from decimal import Decimal
 from threading import Barrier
 import httpx
 import pytest
 from backend.app.db import transaction
+from backend.app.contracts import Confirm
 from backend.app.planning import service
 from backend.app.planning.worker import compute
+from backend.app.plans import confirm
+from backend.app.scheduling.rules import instant, validate_candidate
 from backend.app.agent.preferences import choose,reserve
-from .test_planning import start
+from .test_planning import finish_sync, request, start
 
 
 CONFIG = {'endpoint':'https://example.invalid/v1/chat/completions','key':'fault-double-only','model':'test-double',
@@ -146,3 +150,66 @@ def test_deepseek_unavailable_never_sends(database, deepseek, monkeypatch):
         assert preference == 'EARLY_FINISH' and meta['reasonCode'] == reason and meta['calls'] == 0
     with transaction() as c:
         assert c.execute('SELECT count(*) AS n FROM planning_ai_call').fetchone()['n'] == 0
+
+
+@pytest.mark.parametrize('algorithm', ['LIGHTWEIGHT', 'CP_SAT'])
+def test_preference_changes_only_the_draft_until_confirmed(database, deepseek, monkeypatch, algorithm):
+    """Give v1 an hour of slack so an ignored preference cannot pass unnoticed."""
+    scope = ('yong', 'group-a', 'group-a-assignment')
+    boundary = request().planningBoundary
+    later = boundary.startAt + timedelta(hours=1)
+    start(planningBoundary=boundary.model_copy(update={'startAt': later}))
+    first = finish_sync(service.claim())
+    proposal = service.proposals(*scope, first['proposalId'])
+
+    def apply(draft, key):
+        return confirm(*scope, key, Confirm(
+            proposalId=draft['proposalId'], expectedBasisToken=draft['basisToken'],
+            expectedBasePlanRevisionId=draft['basePlanRevisionId']))
+
+    def occupied():
+        with transaction() as c:
+            return c.execute('SELECT start_at, end_at FROM reservation WHERE assignment_id=%s',
+                             (scope[2],)).fetchall()
+
+    v1 = apply(proposal, 'initial')
+    original = occupied()
+    assert original == [{'start_at': later, 'end_at': later + timedelta(hours=1)}]
+    calls = []
+
+    def provider(req):
+        calls.append(req)
+        return httpx.Response(200, json={
+            'choices': [{'message': {'content': '{"preference":"EARLY_FINISH"}'}}],
+            'usage': {'prompt_tokens': 101, 'completion_tokens': 10},
+        })
+
+    monkeypatch.setattr(httpx, 'HTTPTransport', lambda retries: httpx.MockTransport(provider))
+    options = dict(algorithm=algorithm, operation='REPLAN', basePlanRevisionId=v1['revisionId'],
+                   assistantEnabled=True, intentText='请优先尽早完成，原时间可以调整。')
+    _, body = start(**options)
+    run = service.claim()
+    early = finish_sync(run)
+    assert early['diagnostics']['preference'] == 'EARLY_FINISH'
+    assert early['diagnostics']['model']['status'] == 'OK'
+    assert early['outcome']['diff']['totalShiftSeconds'] == 3600
+    assert not validate_candidate(run['basis'], early['outcome']['candidateBlocks'])
+    assert service.create(*scope, body)['proposalId'] == early['proposalId']
+    assert service.claim() is None
+    draft = service.proposals(*scope, early['proposalId'])
+    assert draft['status'] == 'PENDING' and instant(draft['blocks'][0]['startAt']) == boundary.startAt
+
+    monkeypatch.delenv('DEEPSEEK_API_KEY')
+    start(**options)
+    fallback = finish_sync(service.claim())
+    assert fallback['diagnostics']['model']['reasonCode'] == 'CONFIGURATION_MISSING'
+    assert fallback['diagnostics']['preference'] == 'KEEP_CURRENT'
+    assert fallback['outcome']['diff']['changes'] == []
+    assert len(calls) == 1 and occupied() == original
+    with transaction() as c:
+        assert c.execute('SELECT count(*) AS n FROM revision').fetchone()['n'] == 1
+        ledger = c.execute('SELECT status, actual FROM planning_ai_call').fetchall()
+        assert ledger == [{'status': 'SETTLED', 'actual': Decimal('0.000282')}]
+    assert apply(draft, 'adopt-early')['revisionNumber'] == 2
+    assert occupied() == [{'start_at': boundary.startAt, 'end_at': later}]
+    assert service.proposals(*scope, fallback['proposalId'])['status'] == 'STALE'

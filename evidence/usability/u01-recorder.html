@@ -213,7 +213,14 @@
 
   function load() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      // Older versions allowed marking a round "correct" while it was still
+      // incomplete. Re-derive correctness on load from the single rule used by
+      // every writer: completed AND zero wrong days.
+      return stored.map((r) => ({
+        ...r,
+        correct: Boolean(r.completed) && Number(r.wrongDayCount || 0) === 0,
+      }));
     } catch {
       return [];
     }
@@ -389,15 +396,36 @@
       return
     }
 
+    const doneBtn = e.target.closest('button[data-toggle-done]')
+    if (doneBtn) {
+      const i = Number(doneBtn.dataset.toggleDone)
+      const rec = records[i]
+      if (!rec) return
+      rec.completed = !rec.completed
+      // A round is correct only when it was completed and has no wrong day.
+      rec.correct = rec.completed && rec.wrongDayCount === 0
+      save()
+      render()
+      return
+    }
+
     const btn = e.target.closest('button[data-toggle]')
     if (!btn) return
     const i = Number(btn.dataset.toggle)
     const rec = records[i]
     if (!rec) return
-    rec.correct = !rec.correct
-    // Keep the two fields consistent: an incorrect round has at least one bad day.
-    if (rec.correct) rec.wrongDayCount = 0
-    else if (rec.wrongDayCount === 0) rec.wrongDayCount = 1
+    if (!rec.correct) {
+      if (!rec.completed) {
+        notice('未完成的记录不能标记为正确：请先把「完成?」改为是。', 'warn')
+        return
+      }
+      rec.correct = true
+      rec.wrongDayCount = 0
+    } else {
+      rec.correct = false
+      // Keep the fields consistent: an incorrect round has at least one bad day.
+      if (rec.wrongDayCount === 0) rec.wrongDayCount = 1
+    }
     save()
     render()
   })
@@ -466,7 +494,7 @@
           <td class="mono">${r.durationSeconds}</td>
           <td><button class="mini ${r.correct ? 'mini-ok' : 'mini-bad'}" data-toggle="${i}" title="点击切换 正确 / 错误">${r.correct ? '✓' : '✗'}</button></td>
           <td><input class="mini-num" type="number" min="0" max="7" value="${r.wrongDayCount}" data-wrong="${i}" title="误填的天数" /></td>
-          <td>${r.completed ? '是' : '否'}</td>
+          <td><button class="mini ${r.completed ? 'mini-ok' : 'mini-bad'}" data-toggle-done="${i}" title="点击切换 已完成 / 未完成">${r.completed ? '是' : '否'}</button></td>
           <td class="mono">${r.singleDayFixSeconds ?? ''}</td>
           <td>${r.internal}</td>
           <td>${r.note || ''}</td>
@@ -617,6 +645,8 @@
   $('order').addEventListener('change', refreshPhaseLabel);
 
   buildScoreGrid();
+  // Persist the normalised correctness (see load) so storage and screen agree.
+  save();
   render();
 })();
 </script>

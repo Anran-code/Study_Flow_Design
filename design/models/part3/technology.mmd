@@ -1,0 +1,18 @@
+flowchart TB
+    Web["React + TypeScript"] --> Client["统一请求层 · Cookie 与 CSRF"]
+    Client --> Router["FastAPI 路由 · Pydantic 请求模型"]
+    Router --> Sec["security · 会话和角色"]
+    Router --> Collab["collaboration · 要求与任务"]
+    Router --> Cal["availability · 预览与保存"]
+    Router --> Plan["plans.confirm · 正式生效"]
+    Plan --> Valid["validation · 候选硬约束"]
+    Sec --> Tx["db.transaction · psycopg"]
+    Collab --> Tx
+    Cal --> Tx
+    Plan --> Tx
+    Consumer["worker · deliver_once"] --> Tx
+    Tx --> DB[("PostgreSQL · 行锁、外键与唯一键")]
+    DB --> Range["btree_gist · 同一人员的时段排除约束"]
+    DB --> History["触发器 · 正式版本与时段不可修改"]
+    classDef core fill:#d7f5eb,stroke:#168268
+    class Plan,Tx,Range core

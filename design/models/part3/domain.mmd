@@ -1,0 +1,19 @@
+erDiagram
+    workspace ||--o{ membership : includes
+    person ||--o{ membership : joins
+    person ||--|| calendar : owns
+    workspace ||--o{ assignment : contains
+    assignment ||--o{ requirement : defines
+    assignment ||--o{ task : contains
+    person ||--o{ task : assigned
+    requirement }o--o{ task : task_requirement
+    evidence }o--o{ task : evidence_task
+    evidence }o--o{ requirement : evidence_requirement
+    assignment ||--o{ proposal : receives
+    proposal ||--o| revision : applied
+    revision ||--o{ plan_slot : records
+    plan_slot ||--o| reservation : reserves
+    revision ||--|| outbox : emits
+    outbox ||--o{ notification : delivers
+    person ||--o{ notification : receives
+    assignment ||--o{ confirmation : binds

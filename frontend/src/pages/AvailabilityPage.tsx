@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from '../api/client'
 import { availabilityApi } from '../api/endpoints'
 import type {
@@ -70,12 +70,19 @@ export function AvailabilityPage() {
     return addDays(today, -dow)
   })
 
+  // Only the newest read may update the page. A slow failing focus refresh must
+  // not overwrite a newer success (or the other way round) and make the error
+  // banner lie about data that is already fresh.
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoadError(null)
     try {
-      setAvailability(await api.get<Availability>(availabilityApi.mine))
+      const result = await api.get<Availability>(availabilityApi.mine)
+      if (seq === loadSeq.current) setAvailability(result)
     } catch (err) {
-      setLoadError(err instanceof ApiError ? `加载失败（${err.code}）` : '加载失败')
+      if (seq !== loadSeq.current) return
+      setLoadError(err instanceof ApiError ? `无法读取可用时间（${err.code}）` : '无法读取可用时间')
     }
   }, [])
 
@@ -112,8 +119,30 @@ export function AvailabilityPage() {
     }
   }, [cells])
 
-  if (loadError) return <div className="alert alert-error">{loadError}</div>
-  if (!availability) return <div className="muted">加载中…</div>
+  if (!availability) {
+    return (
+      <div className="page">
+        <header className="page-header">
+          <div>
+            <h1>我的可用时间</h1>
+          </div>
+        </header>
+        {loadError ? (
+          <div className="alert alert-error" role="alert">
+            <strong>加载失败。</strong>
+            {loadError}。
+            <div className="actions">
+              <button type="button" onClick={() => void load()}>
+                重试
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="muted">加载中…</div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="page">
@@ -126,6 +155,18 @@ export function AvailabilityPage() {
         </div>
         <div className="version-badge">版本 v{availability.availabilityVersion}</div>
       </header>
+
+      {loadError && (
+        <div className="alert alert-error" role="alert">
+          <strong>刷新失败。</strong>
+          {loadError}。当前仍显示上次成功获取的数据（版本 v{availability.availabilityVersion}），你未保存的输入仍保留。
+          <div className="actions">
+            <button type="button" onClick={() => void load()}>
+              重试刷新
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="legend">
         <span className="chip chip-free">已确认有空 {counts.free} 天</span>
@@ -516,11 +557,26 @@ function SingleDayPanel({
   const [baseVersion, setBaseVersion] = useState(availability.availabilityVersion)
   const [dirty, setDirty] = useState(false)
 
+  // The date select only lists the displayed week. After switching weeks the
+  // old date is no longer an option; browsers then *show* the first option while
+  // the state still held the previous week's date — and the PUT wrote there.
+  // Follow the new week immediately, and submit the same derived date the select
+  // shows (so there is no render/effect window where they can disagree).
+  const activeDate = weekDays.includes(dateKey) ? dateKey : weekDays[0]
+
+  useEffect(() => {
+    if (!weekDays.includes(dateKey)) {
+      setDateKey(weekDays[0])
+      setMessage(null)
+      setError(null)
+    }
+  }, [dateKey, weekDays])
+
   useEffect(() => {
     if (!dirty) setBaseVersion(availability.availabilityVersion)
   }, [availability.availabilityVersion, dirty])
 
-  const current = dayStateFor(dateKey, availability)
+  const current = dayStateFor(activeDate, availability)
   const needsReview = dirty && availability.availabilityVersion !== baseVersion
 
   function edit(apply: () => void) {
@@ -538,8 +594,8 @@ function SingleDayPanel({
         ? []
         : [
             {
-              startAt: shanghaiInstant(dateKey, startTime),
-              endAt: shanghaiInstant(dateKey, endTime),
+              startAt: shanghaiInstant(activeDate, startTime),
+              endAt: shanghaiInstant(activeDate, endTime),
             },
           ]
       if (!noTime && startTime >= endTime) {
@@ -551,8 +607,8 @@ function SingleDayPanel({
       const result = await api.put<AvailabilityUpdateResult>(availabilityApi.mine, {
         expectedVersion: baseVersion,
         replaceRange: {
-          startAt: shanghaiInstant(dateKey, '00:00'),
-          endAt: shanghaiInstant(addDays(dateKey, 1), '00:00'),
+          startAt: shanghaiInstant(activeDate, '00:00'),
+          endAt: shanghaiInstant(addDays(activeDate, 1), '00:00'),
         },
         windows,
       })
@@ -612,7 +668,7 @@ function SingleDayPanel({
       <div className="form-row">
         <label>
           日期
-          <select value={dateKey} onChange={(e) => edit(() => setDateKey(e.target.value))}>
+          <select value={activeDate} onChange={(e) => edit(() => setDateKey(e.target.value))}>
             {weekDays.map((d) => (
               <option key={d} value={d}>
                 {d}

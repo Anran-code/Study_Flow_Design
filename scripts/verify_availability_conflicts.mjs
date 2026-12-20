@@ -144,12 +144,15 @@ function connect(wsUrl) {
   const ws = new WebSocket(wsUrl)
   let id = 0
   const pending = new Map()
+  const events = []
   ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data)
     if (m.id && pending.has(m.id)) {
       const { resolve: res, reject: rej } = pending.get(m.id)
       pending.delete(m.id)
       m.error ? rej(new Error(m.error.message)) : res(m.result)
+    } else if (m.method) {
+      events.push(m)
     }
   })
   const ready = new Promise((res, rej) => {
@@ -162,7 +165,7 @@ function connect(wsUrl) {
       pending.set(mid, { resolve: res, reject: rej })
       ws.send(JSON.stringify({ id: mid, method, params }))
     })
-  return { ready, send, close: () => ws.close() }
+  return { ready, send, close: () => ws.close(), events }
 }
 const evalJs = async (cdp, expression) => {
   const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
@@ -181,6 +184,22 @@ async function clickByText(cdp, text, exact = true) {
       return { clicked: true, text: b.textContent.trim() };
     })()`,
   )
+}
+
+/** The last PUT /api/me/availability whose request body was captured after `from`. */
+function lastAvailabilityPut(cdp, from) {
+  for (let i = cdp.events.length - 1; i >= from; i--) {
+    const e = cdp.events[i]
+    if (e.method !== 'Network.requestWillBeSent') continue
+    const r = e.params?.request
+    if (r?.method !== 'PUT' || !r.url.includes('/api/me/availability')) continue
+    try {
+      return r.postData ? JSON.parse(r.postData) : null
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 async function main() {
@@ -207,6 +226,7 @@ async function main() {
   await cdp.ready
   await cdp.send('Page.enable')
   await cdp.send('Runtime.enable')
+  await cdp.send('Network.enable')
 
   // Browser login.
   await cdp.send('Page.navigate', { url: `${APP}/login` })
@@ -435,6 +455,216 @@ async function main() {
     '重新检查后按最新版本复用成功（下周一 18:00-21:00），B 的下周日修改保留',
     nextMondayWindows.length === 1 && windowsOn(dbAfterReuse, nextSunday).length === 1,
     { nextMonday: nextMondayWindows, nextSunday: windowsOn(dbAfterReuse, nextSunday) },
+  )
+
+  // ================= 4. Cross-week single-day save follows displayed week ====
+  console.log('\n== 4. 跨周保存：单日日期跟随当前周，不改到上一周 ==')
+  const weekAfter = addDays(nextWeekStart, 7)
+  const previousWeekFirst = nextWeekStart
+  const beforeCross = await getAvail()
+  const earlierWindows = (avail) =>
+    (avail.windows ?? [])
+      .filter((w) => new Date(w.startAt).getTime() < new Date(inst(weekAfter, '00:00')).getTime())
+      .map((w) => `${w.startAt}/${w.endAt}`)
+      .sort()
+  const nav2 = await clickByText(cdp, '下一周 →')
+  check('A 再点「下一周 →」', nav2.clicked === true, nav2)
+  await sleep(500)
+
+  const shownAfterNav = await evalJs(
+    cdp,
+    `(() => {
+      const s = [...document.querySelectorAll('select')].find(x => x.options.length === 7 && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.options[0]?.value || ''));
+      const heading = document.querySelector('.week-nav strong')?.textContent || '';
+      return { value: s ? s.value : null, firstOption: s ? s.options[0].value : null, heading };
+    })()`,
+  )
+  check('切换周后单日日期下拉框显示新周第一天', shownAfterNav.value === weekAfter && shownAfterNav.firstOption === weekAfter, shownAfterNav)
+
+  const ticked = await evalJs(
+    cdp,
+    `(() => {
+      const l = [...document.querySelectorAll('label.checkbox')].find(x => x.textContent.includes('当天明确无空'));
+      const cb = l && l.querySelector('input');
+      if (!cb) return { ok: false };
+      if (!cb.checked) cb.click();
+      return { ok: true, checked: cb.checked };
+    })()`,
+  )
+  check('不手动重选日期，直接勾选「当天明确无空」', ticked.ok === true && ticked.checked === true, ticked)
+  const crossMark = cdp.events.length
+  const saveCross = await clickByText(cdp, '保存这一天')
+  check('A 点击保存这一天', saveCross.clicked === true, saveCross)
+  await sleep(2500)
+  const crossPut = lastAvailabilityPut(cdp, crossMark)
+  check(
+    'PUT 的 replaceRange 指向新周周一（不是上一周）',
+    !!crossPut &&
+      crossPut.replaceRange?.startAt === inst(weekAfter, '00:00') &&
+      crossPut.replaceRange?.endAt === inst(addDays(weekAfter, 1), '00:00') &&
+      Array.isArray(crossPut.windows) &&
+      crossPut.windows.length === 0,
+    crossPut,
+  )
+  const afterCross = await getAvail()
+  check(
+    '保存后新周周一成为「明确无空」，此前的周数据未改',
+    coveredOn(afterCross, weekAfter) &&
+      windowsOn(afterCross, weekAfter).length === 0 &&
+      JSON.stringify(earlierWindows(afterCross)) === JSON.stringify(earlierWindows(beforeCross)),
+    { weekAfter: windowsOn(afterCross, weekAfter), covered: coveredOn(afterCross, weekAfter), prevBefore: earlierWindows(beforeCross), prevAfter: earlierWindows(afterCross) },
+  )
+  const newWeekRow = await evalJs(
+    cdp,
+    `(() => { const tr=[...document.querySelectorAll('tr')].find(t=>t.textContent.includes(${JSON.stringify(weekAfter)})); return tr ? tr.innerText : '' })()`,
+  )
+  check('保存后的周表该日显示「明确无空」', newWeekRow.includes('明确无空'), newWeekRow)
+
+  // ================= 5. Offline focus refresh must keep edits ================
+  console.log('\n== 5. 断网焦点刷新失败：保留周表与单日输入，恢复后可重试 ==')
+  const gridDay = addDays(weekAfter, 1)
+  const gridLabel = `${gridDay} 14点`
+  const pick = await evalJs(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(gridLabel)});
+      if (!b) return { ok: false };
+      if (b.getAttribute('aria-pressed') !== 'true') b.click();
+      return { ok: true };
+    })()`,
+  )
+  await sleep(300)
+  const picked = await evalJs(
+    cdp,
+    `(() => { const b = document.querySelector('button[aria-label=' + JSON.stringify(${JSON.stringify(gridLabel)}) + ']'); return b ? b.getAttribute('aria-pressed') : null })()`,
+  )
+  check('A 在周表选中一个时段', pick.ok === true && picked === 'true', { pick, picked })
+
+  const offlineDay = addDays(weekAfter, 2)
+  const dateSet = await evalJs(
+    cdp,
+    `(() => {
+      const s = [...document.querySelectorAll('select')].find(x => x.options.length === 7 && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.options[0]?.value || ''));
+      if (!s) return null;
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(s, ${JSON.stringify(offlineDay)});
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      return s.value;
+    })()`,
+  )
+  check('A 把单日日期选到本周另一天', dateSet === offlineDay, dateSet)
+  await sleep(300)
+  // Checkbox was left checked by section 4: uncheck then check it again.
+  await evalJs(cdp, `(() => { const cb=[...document.querySelectorAll('label.checkbox input')].find(x=>x.closest('label').textContent.includes('当天明确无空')); if (cb && cb.checked) cb.click(); return true })()`)
+  await sleep(200)
+  const reTicked = await evalJs(
+    cdp,
+    `(() => {
+      const cb = [...document.querySelectorAll('label.checkbox input')].find(x => x.closest('label').textContent.includes('当天明确无空'));
+      if (!cb) return null;
+      if (!cb.checked) cb.click();
+      return cb.checked;
+    })()`,
+  )
+  check('A 重新勾选单日「当天明确无空」', reTicked === true, reTicked)
+  await sleep(200)
+
+  const beforeFailure = await getAvail()
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 })
+  await evalJs(cdp, `window.dispatchEvent(new Event('focus')); true`)
+  await sleep(1300)
+  const offlineText = await pageText(cdp)
+  check('断网后焦点刷新失败，显示失败提示', offlineText.includes('刷新失败'))
+  const offlineState = await evalJs(
+    cdp,
+    `(() => {
+      const cb = [...document.querySelectorAll('label.checkbox input')].find(x => x.closest('label').textContent.includes('当天明确无空'));
+      const dateSel = [...document.querySelectorAll('select')].find(x => x.options.length === 7 && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.options[0]?.value || ''));
+      const grid = document.querySelector('button[aria-label=' + JSON.stringify(${JSON.stringify(gridLabel)}) + ']');
+      const retry = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '重试刷新');
+      return {
+        hasHeading: document.body.innerText.includes('我的可用时间'),
+        hasEditor: document.body.innerText.includes('只改单日') && document.body.innerText.includes('填写本周可用时间'),
+        checked: cb ? cb.checked : null,
+        gridPressed: grid ? grid.getAttribute('aria-pressed') : null,
+        dateValue: dateSel ? dateSel.value : null,
+        retry: !!retry && !retry.disabled,
+      };
+    })()`,
+  )
+  check(
+    '刷新失败时页面仍渲染编辑组件（不只剩错误提示）',
+    offlineState.hasHeading && offlineState.hasEditor && offlineState.checked === true && offlineState.gridPressed === 'true',
+    offlineState,
+  )
+  check('刷新失败时显示可用的重试入口', offlineState.retry === true, offlineState)
+  check('刷新失败时单日日期保持用户所选', offlineState.dateValue === offlineDay, offlineState.dateValue)
+
+  // Session B saves another day while A is offline: version advances.
+  const bumpDay = addDays(weekAfter, 6)
+  const b5 = await getAvail()
+  const bump = await putAvail(b5.availabilityVersion, inst(bumpDay, '00:00'), inst(addDays(bumpDay, 1), '00:00'), [
+    { startAt: inst(bumpDay, '08:00'), endAt: inst(bumpDay, '09:00') },
+  ])
+  check('A 断网期间 B 保存了另一天（版本前进）', bump.status === 200 && bump.json.availabilityVersion === beforeFailure.availabilityVersion + 1, bump.json)
+
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+  await sleep(500)
+  const retry = await clickByText(cdp, '重试刷新')
+  check('恢复网络后点击「重试刷新」成功发起', retry.clicked === true, retry)
+  await sleep(2000)
+  const afterRetryText = await pageText(cdp)
+  check('重试成功后刷新失败提示消失', !afterRetryText.includes('刷新失败'))
+  const afterRetry = await evalJs(
+    cdp,
+    `(() => {
+      const cb = [...document.querySelectorAll('label.checkbox input')].find(x => x.closest('label').textContent.includes('当天明确无空'));
+      const dateSel = [...document.querySelectorAll('select')].find(x => x.options.length === 7 && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.options[0]?.value || ''));
+      const grid = document.querySelector('button[aria-label=' + JSON.stringify(${JSON.stringify(gridLabel)}) + ']');
+      const save = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '保存这一天' || x.textContent.trim() === '请先核对最新数据');
+      return {
+        checked: cb ? cb.checked : null,
+        gridPressed: grid ? grid.getAttribute('aria-pressed') : null,
+        dateValue: dateSel ? dateSel.value : null,
+        saveText: save ? save.textContent.trim() : null,
+        saveDisabled: save ? save.disabled : null,
+        warning: document.body.innerText.includes('可用时间已在其他会话更新'),
+      };
+    })()`,
+  )
+  check(
+    '重试成功且版本变化：输入/选格保留，提示核对，保存按钮禁用',
+    afterRetry.checked === true &&
+      afterRetry.gridPressed === 'true' &&
+      afterRetry.dateValue === offlineDay &&
+      afterRetry.warning === true &&
+      afterRetry.saveDisabled === true &&
+      afterRetry.saveText === '请先核对最新数据',
+    afterRetry,
+  )
+
+  const ack2 = await clickByText(cdp, '我已核对最新数据，允许提交')
+  check('A 核对最新数据后可继续提交', ack2.clicked === true, ack2)
+  await sleep(400)
+  const offlineMark = cdp.events.length
+  const save2 = await clickByText(cdp, '保存这一天')
+  check('A 核对后点击保存这一天', save2.clicked === true, save2)
+  await sleep(2500)
+  const offlinePut = lastAvailabilityPut(cdp, offlineMark)
+  check(
+    '核对后实际提交的日期与下拉框显示一致（offlineDay）',
+    !!offlinePut && offlinePut.replaceRange?.startAt === inst(offlineDay, '00:00') && offlinePut.replaceRange?.endAt === inst(addDays(offlineDay, 1), '00:00'),
+    offlinePut?.replaceRange,
+  )
+  const finalAvail = await getAvail()
+  check(
+    '保存后的数据：offlineDay 明确无空，B 的 bumpDay 修改与其它数据仍在',
+    coveredOn(finalAvail, offlineDay) &&
+      windowsOn(finalAvail, offlineDay).length === 0 &&
+      windowsOn(finalAvail, bumpDay).length === 1 &&
+      windowsOn(finalAvail, gridDay).length === 0,
+    { offlineDay: windowsOn(finalAvail, offlineDay), bumpDay: windowsOn(finalAvail, bumpDay), gridDay: windowsOn(finalAvail, gridDay) },
   )
 
   console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`)

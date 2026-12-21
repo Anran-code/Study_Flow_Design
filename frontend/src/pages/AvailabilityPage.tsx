@@ -234,10 +234,33 @@ function EditWeekPanel({
   onSaved: () => Promise<void>
 }) {
   const [selected, setSelected] = useState<Record<string, Set<number>>>({})
-  const [preview, setPreview] = useState<AvailabilityPreviewResult | null>(null)
+  // A preview belongs to the week it was requested for.  Storing the week with
+  // the preview makes it invalid in the same render in which weekDays changes
+  // (an effect alone would leave one frame where the old confirm button is
+  // still live).  The sequence/ref pair also discards a late preview response.
+  const weekKey = weekDays[0]
+  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
+  const preview = previewState?.week === weekKey ? previewState.result : null
+  const previewSeq = useRef(0)
+  const currentWeek = useRef(weekKey)
+  currentWeek.current = weekKey
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+
+  function setPreview(result: AvailabilityPreviewResult | null) {
+    setPreviewState(result ? { week: weekKey, result } : null)
+  }
+
+  useEffect(() => {
+    // A new week invalidates the old preview, any in-flight preview request
+    // and the busy state that old request may have left behind.
+    previewSeq.current += 1
+    setPreviewState(null)
+    setError(null)
+    setSavedMessage(null)
+    setBusy(false)
+  }, [weekKey])
 
   function toggle(dateKey: string, hour: number) {
     setPreview(null)
@@ -283,32 +306,48 @@ function EditWeekPanel({
       setError('请先点选至少一个时间段')
       return
     }
+    const seq = ++previewSeq.current
+    const forWeek = weekKey
     setBusy(true)
     try {
       const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
         mode: 'REPEAT',
         // A full week is the source; the backend expands it onto the target range.
         sourceRange: {
-          startAt: shanghaiInstant(weekDays[0], '00:00'),
-          endAt: shanghaiInstant(addDays(weekDays[0], 7), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         targetRange: {
-          startAt: shanghaiInstant(weekDays[0], '00:00'),
-          endAt: shanghaiInstant(addDays(weekDays[6], 1), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         windows,
         overwrite: false,
       })
-      setPreview(result)
+      // A late response from a previous week must not resurrect its confirm
+      // button, and must not replace a newer preview.
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      setPreviewState({ week: forWeek, result })
     } catch (err) {
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
       void reportSaveError(err, setError, onSaved)
     } finally {
-      setBusy(false)
+      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
     }
   }
 
   async function onConfirm() {
     if (!preview) return
+    // Belt-and-braces before any PUT: the preview must be for the week that is
+    // displayed right now, and its target range must be that whole week.
+    const shownWeek = currentWeek.current
+    const expectedStart = shanghaiInstant(shownWeek, '00:00')
+    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
+    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
+      setPreviewState(null)
+      setError('周次已切换，旧预览已失效，请重新预览当前周。')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -428,10 +467,29 @@ function ReusePanel({
   onSaved: () => Promise<void>
 }) {
   const lastWeekStart = addDays(weekStart, -7)
-  const [preview, setPreview] = useState<AvailabilityPreviewResult | null>(null)
+  const weekKey = weekStart
+  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
+  const preview = previewState?.week === weekKey ? previewState.result : null
+  const previewSeq = useRef(0)
+  const currentWeek = useRef(weekKey)
+  currentWeek.current = weekKey
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+
+  function setPreview(result: AvailabilityPreviewResult | null) {
+    setPreviewState(result ? { week: weekKey, result } : null)
+  }
+
+  useEffect(() => {
+    // The copied target week changed: retire the old preview and any response
+    // that may still be in flight for it.
+    previewSeq.current += 1
+    setPreviewState(null)
+    setError(null)
+    setMessage(null)
+    setBusy(false)
+  }, [weekKey])
 
   const sourceCovered = availability.coverage.some(
     (c) =>
@@ -442,30 +500,42 @@ function ReusePanel({
   async function onCheck() {
     setError(null)
     setMessage(null)
+    const seq = ++previewSeq.current
+    const forWeek = weekKey
     setBusy(true)
     try {
       const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
         mode: 'COPY',
         sourceRange: {
-          startAt: shanghaiInstant(lastWeekStart, '00:00'),
-          endAt: shanghaiInstant(weekStart, '00:00'),
+          startAt: shanghaiInstant(addDays(forWeek, -7), '00:00'),
+          endAt: shanghaiInstant(forWeek, '00:00'),
         },
         targetRange: {
-          startAt: shanghaiInstant(weekStart, '00:00'),
-          endAt: shanghaiInstant(addDays(weekStart, 7), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         overwrite: false,
       })
-      setPreview(result)
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      setPreviewState({ week: forWeek, result })
     } catch (err) {
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
       void reportSaveError(err, setError, onSaved)
     } finally {
-      setBusy(false)
+      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
     }
   }
 
   async function onConfirm() {
     if (!preview) return
+    const shownWeek = currentWeek.current
+    const expectedStart = shanghaiInstant(shownWeek, '00:00')
+    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
+    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
+      setPreviewState(null)
+      setError('周次已切换，旧复用预览已失效，请重新检查上周并预览。')
+      return
+    }
     setBusy(true)
     setError(null)
     try {

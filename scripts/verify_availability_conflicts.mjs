@@ -12,6 +12,10 @@
  *     cannot be re-submitted), chosen slots must stay, and only a fresh preview
  *     may be confirmed with the new version.
  *  3. "Reuse last week" preview: same conflict rule.
+ *  6/7. Cross-week review fix: after switching week both preview panels must
+ *     immediately lose their confirm buttons (even if the old preview response
+ *     arrives late), no PUT may be sent before a new preview, and the next PUT
+ *     must target only the displayed week.
  *
  * Requires: backend on :8000, Vite on :5173, local Chrome, and
  * STUDYFLOW_TEST_PASSWORD set to the password of the account under test.
@@ -184,6 +188,18 @@ async function clickByText(cdp, text, exact = true) {
       return { clicked: true, text: b.textContent.trim() };
     })()`,
   )
+}
+
+/** Count PUT /api/me/availability requests (Network events) after `from`. */
+function availabilityPutCount(cdp, from) {
+  return cdp.events
+    .slice(from)
+    .filter(
+      (e) =>
+        e.method === 'Network.requestWillBeSent' &&
+        e.params?.request?.method === 'PUT' &&
+        e.params.request.url.includes('/api/me/availability'),
+    ).length
 }
 
 /** The last PUT /api/me/availability whose request body was captured after `from`. */
@@ -665,6 +681,197 @@ async function main() {
       windowsOn(finalAvail, bumpDay).length === 1 &&
       windowsOn(finalAvail, gridDay).length === 0,
     { offlineDay: windowsOn(finalAvail, offlineDay), bumpDay: windowsOn(finalAvail, bumpDay), gridDay: windowsOn(finalAvail, gridDay) },
+  )
+
+  // ============ 6. Week editor: preview belongs to its displayed week =========
+  console.log('\n== 6. 填写本周跨周：旧预览失效，迟到响应不能恢复，重新预览只提交当前周 ==')
+  await evalJs(
+    cdp,
+    `(() => {
+      if (!window.__origFetchForPreview) {
+        window.__origFetchForPreview = window.fetch;
+        window.fetch = async (...args) => {
+          const res = await window.__origFetchForPreview(...args);
+          if (window.__holdNextPreview && String(args[0]).includes('/api/me/availability/preview')) {
+            window.__holdNextPreview = false;
+            await new Promise((resolve) => { window.__releaseHeldPreview = resolve; });
+          }
+          return res;
+        };
+      }
+      window.__holdNextPreview = true;
+      window.__releaseHeldPreview = null;
+      return true;
+    })()`,
+  )
+  const editWeekOld = weekAfter
+  const editWeekNew = addDays(weekAfter, 7)
+  const pickOldSlot = await evalJs(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(`${editWeekOld} 8点`)});
+      if (!b) return false;
+      if (b.getAttribute('aria-pressed') !== 'true') b.click();
+      return true;
+    })()`,
+  )
+  check('A 在周填写面板选中本周周一 08:00–09:00 的格子', pickOldSlot === true)
+  await sleep(300)
+  const previewClick6 = await clickByText(cdp, '预览')
+  check('A 点击预览（这次响应被故意扣住）', previewClick6.clicked === true, previewClick6)
+  await sleep(800)
+  let held6 = false
+  for (let i = 0; i < 20; i++) {
+    held6 = await evalJs(cdp, `typeof window.__releaseHeldPreview === 'function'`)
+    if (held6) break
+    await sleep(200)
+  }
+  check('预览请求已在途（响应被扣住）', held6 === true)
+  const switchMark6 = cdp.events.length
+  const nav6 = await clickByText(cdp, '下一周 →')
+  check('在预览未返回时切到下一周', nav6.clicked === true, nav6)
+  await sleep(500)
+  const afterSwitch6 = await evalJs(
+    cdp,
+    `(() => {
+      const c = [...document.querySelectorAll('button')].find(x => x.textContent.includes('确认并保存'));
+      const p = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '预览' || x.textContent.trim() === '处理中…');
+      return { confirm: !!c, previewDisabled: p ? p.disabled : null };
+    })()`,
+  )
+  check('切周后旧预览立即失效（确认按钮消失）', afterSwitch6.confirm === false, afterSwitch6)
+  check('切周后预览按钮不被旧请求卡住', afterSwitch6.previewDisabled === false, afterSwitch6)
+  check('切周后、重新预览前没有发 PUT', availabilityPutCount(cdp, switchMark6) === 0, availabilityPutCount(cdp, switchMark6))
+
+  const pickNewSlot = await evalJs(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(`${editWeekNew} 8点`)});
+      if (!b) return false;
+      if (b.getAttribute('aria-pressed') !== 'true') b.click();
+      return true;
+    })()`,
+  )
+  check('A 在新周选中周一 08:00–09:00 的格子', pickNewSlot === true)
+  await sleep(300)
+  const previewClick6b = await clickByText(cdp, '预览')
+  check('A 在新周重新点击预览', previewClick6b.clicked === true, previewClick6b)
+  await sleep(1500)
+  const rangeLead6 = `将确认范围 ${editWeekNew} 00:00`
+  let textBeforeRelease = await evalJs(cdp, `document.body.innerText`)
+  check('新周预览显示的是新周的确认范围', textBeforeRelease.includes(rangeLead6), textBeforeRelease.slice(0, 200))
+  check('新周预览出现确认按钮', textBeforeRelease.includes('确认并保存'))
+
+  // Release the old preview response (it arrives after the new preview is shown).
+  await evalJs(cdp, `(() => { const f = window.__releaseHeldPreview; if (f) f(); window.__releaseHeldPreview = null; return true })()`)
+  await sleep(800)
+  const textAfterRelease = await evalJs(cdp, `document.body.innerText`)
+  check('迟到的旧预览响应不能恢复旧按钮 / 不能替换新预览', textAfterRelease.includes(rangeLead6) && textAfterRelease.includes('确认并保存'), textAfterRelease.slice(0, 200))
+  const putMark6 = cdp.events.length
+  const confirm6 = await clickByText(cdp, '确认并保存', false)
+  check('A 确认新周预览', confirm6.clicked === true, confirm6)
+  await sleep(2500)
+  const put6 = lastAvailabilityPut(cdp, putMark6)
+  check(
+    '周填写重新预览后 PUT 只提交当前显示的周',
+    !!put6 &&
+      put6.replaceRange?.startAt === inst(editWeekNew, '00:00') &&
+      put6.replaceRange?.endAt === inst(addDays(editWeekNew, 7), '00:00') &&
+      Array.isArray(put6.windows) &&
+      put6.windows.every((w) => w.startAt.startsWith(editWeekNew)),
+    put6,
+  )
+
+  // ============ 7. Reuse-week panel: preview belongs to its displayed week ====
+  console.log('\n== 7. 复用上周跨周：旧预览失效，迟到响应不能恢复，重新检查只提交当前周 ==')
+  // The previous week must be fully covered so the reuse button is enabled
+  // for editWeekNew. B fills that week; A then re-reads availability on focus.
+  const bCover = await getAvail()
+  const coverResp = await putAvail(
+    bCover.availabilityVersion,
+    inst(editWeekOld, '00:00'),
+    inst(addDays(editWeekOld, 7), '00:00'),
+    [],
+  )
+  check('B 把 editWeekOld 这一周补成完整覆盖', coverResp.status === 200, coverResp.json)
+  await evalJs(cdp, `window.dispatchEvent(new Event('focus')); true`)
+  await sleep(1800)
+  const reuseReady = await evalJs(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '检查上周并预览' || x.textContent.trim() === '检查中…');
+      return b ? { text: b.textContent.trim(), disabled: b.disabled } : null;
+    })()`,
+  )
+  check('A 的「检查上周并预览」在 editWeekNew 这周可用', reuseReady !== null && reuseReady.disabled === false, reuseReady)
+
+  await evalJs(cdp, `window.__holdNextPreview = true; window.__releaseHeldPreview = null; true`)
+  const reuseClick = await clickByText(cdp, '检查上周并预览')
+  check('A 点击检查上周并预览（响应被故意扣住）', reuseClick.clicked === true, reuseClick)
+  await sleep(800)
+  let held7 = false
+  for (let i = 0; i < 20; i++) {
+    held7 = await evalJs(cdp, `typeof window.__releaseHeldPreview === 'function'`)
+    if (held7) break
+    await sleep(200)
+  }
+  check('复用预览请求已在途（响应被扣住）', held7 === true)
+  const switchMark7 = cdp.events.length
+  const nav7 = await clickByText(cdp, '下一周 →')
+  check('在复用预览未返回时切到下一周', nav7.clicked === true, nav7)
+  await sleep(500)
+  const afterSwitch7 = await evalJs(
+    cdp,
+    `(() => {
+      const c = [...document.querySelectorAll('button')].find(x => x.textContent.includes('确认复用'));
+      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '检查上周并预览' || x.textContent.trim() === '检查中…');
+      return { confirm: !!c, checkDisabled: b ? b.disabled : null, checkText: b ? b.textContent.trim() : null };
+    })()`,
+  )
+  check('切周后旧复用预览立即失效（确认复用按钮消失）', afterSwitch7.confirm === false, afterSwitch7)
+  check('切周后「检查上周并预览」可用（不被旧请求卡住）', afterSwitch7.checkDisabled === false, afterSwitch7)
+  check('切周后、重新检查前没有发 PUT', availabilityPutCount(cdp, switchMark7) === 0, availabilityPutCount(cdp, switchMark7))
+
+  const editWeekNext = addDays(editWeekNew, 7)
+  const reuseClick2 = await clickByText(cdp, '检查上周并预览')
+  check('A 在新周重新点击检查上周并预览', reuseClick2.clicked === true, reuseClick2)
+  await sleep(1500)
+  const reuseRangeLead = editWeekNext
+  let text7before = await evalJs(cdp, `document.body.innerText`)
+  check('新周复用预览显示确认复用按钮', text7before.includes('确认复用'))
+  const windowsTextBefore = await evalJs(cdp, `(() => { const el = document.querySelector('.window-list'); return el ? el.innerText : '' })()`)
+  check('新周复用预览的时段落在新周', windowsTextBefore.includes(reuseRangeLead), windowsTextBefore)
+
+  // Release the old reused preview response after the new preview is visible.
+  await evalJs(cdp, `(() => { const f = window.__releaseHeldPreview; if (f) f(); window.__releaseHeldPreview = null; return true })()`)
+  await sleep(800)
+  const text7after = await evalJs(cdp, `document.body.innerText`)
+  const windowsTextAfter = await evalJs(cdp, `(() => { const el = document.querySelector('.window-list'); return el ? el.innerText : '' })()`)
+  check(
+    '迟到的旧复用预览响应不能恢复旧按钮 / 不能替换新预览',
+    text7after.includes('确认复用') && windowsTextAfter === windowsTextBefore,
+    { before: windowsTextBefore.slice(0, 120), after: windowsTextAfter.slice(0, 120) },
+  )
+  const putMark7 = cdp.events.length
+  const confirm7 = await clickByText(cdp, '确认复用', false)
+  check('A 确认新周的复用预览', confirm7.clicked === true, confirm7)
+  await sleep(2500)
+  const put7 = lastAvailabilityPut(cdp, putMark7)
+  check(
+    '复用上周重新检查后 PUT 只提交当前显示的周',
+    !!put7 &&
+      put7.replaceRange?.startAt === inst(editWeekNext, '00:00') &&
+      put7.replaceRange?.endAt === inst(addDays(editWeekNext, 7), '00:00') &&
+      Array.isArray(put7.windows) &&
+      put7.windows.length > 0 &&
+      put7.windows.every((w) => w.startAt.startsWith(editWeekNext)),
+    put7,
+  )
+  const final7 = await getAvail()
+  check(
+    '复用后的数据落在 editWeekNext，旧周无越界写入',
+    windowsOn(final7, editWeekNext).length > 0 && windowsOn(final7, editWeekNext).every((w) => w.startAt.startsWith(editWeekNext)),
+    windowsOn(final7, editWeekNext),
   )
 
   console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`)

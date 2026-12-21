@@ -1,0 +1,21 @@
+flowchart TB
+    UI["学生与负责人 · Web 页面"] --> Auth["会话与空间权限"]
+    Auth --> Work["要求、任务、依赖与交付证据"]
+    Auth --> Cal["个人可用时间与覆盖范围"]
+    Work --> Input["作业输入版本与日历版本"]
+    Cal --> Input
+    Input -.-> Run["PR 2 · 规划运行与求解"]
+    Run -.-> Draft["待确认草案 · 尚无正式占用"]
+    Seed["主分支 · 演示种子"] --> Draft
+    Draft --> Review["负责人核对并提交确认"]
+    Auth --> Review
+    Input --> Check["锁内复查版本、约束与跨组占用"]
+    Review --> Check
+    Check -->|通过| Commit["同一事务写入版本、占用、回执与事件"]
+    Check -->|拒绝| Old["保留原计划并返回原因"]
+    Commit --> Read["查询正式版本与历史"]
+    Commit --> Notify["异步生成站内通知"]
+    classDef optional fill:#fff3d6,stroke:#b37816
+    classDef core fill:#d7f5eb,stroke:#168268
+    class Run optional
+    class Check,Commit core

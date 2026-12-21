@@ -1,0 +1,32 @@
+sequenceDiagram
+    actor U as 负责人
+    participant A as 确认 API
+    participant D as PostgreSQL
+    participant W as 通知 Worker
+    U->>A: 草案、预期依据、基准版本、幂等键
+    rect rgb(235,243,253)
+        Note over A,D: 事务一 · 绑定请求
+        A->>D: 锁空间与作业，检查权限和草案归属
+        A->>D: 插入或读取键与请求体，核对一致后提交
+    end
+    rect rgb(228,248,240)
+        Note over A,D: 事务二 · 正式生效
+        A->>D: 重新加锁、判权并查询回执
+        alt 已有回执
+            A-->>U: 返回原版本
+        else 首次执行
+            A->>D: 按人员编号锁日历，复查版本、成员和占用
+            alt 草案失效、约束失败或占用冲突
+                A-->>U: 拒绝确认，旧计划继续有效
+            else 校验通过
+                A->>D: 写入新版本与时段，替换有效占用
+                A->>D: 更新当前版本和草案，写回执及事件，提交
+                D-->>A: 提交成功
+                A-->>U: 返回正式版本回执
+            end
+        end
+    end
+    opt 有已提交的待投递事件
+        W->>D: 跳过已锁事件，按事件和收件人去重写入
+        W->>D: 同一事务标记投递完成
+    end

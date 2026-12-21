@@ -1,0 +1,14 @@
+flowchart TB
+    Browser["浏览器 · React 页面"] -->|同源请求| Vite["Vite 开发代理 · 127.0.0.1:5173"]
+    Vite -->|/api 与 /health| API["Uvicorn · FastAPI · 127.0.0.1:8000"]
+    Load["压测客户端 · 100 个会话"] -->|直接 HTTP · 测试随机端口| API
+    API -->|业务读写与计划确认| DB[("本机 PostgreSQL 17<br/>开发与测试库隔离")]
+    Notify["通知 Worker · 每批最多 20 个事件"] -->|每轮后等待 2 秒| DB
+    subgraph P["PR 2 · 独立规划进程"]
+        Worker["规划 Worker"] -->|启动与监控| Child["求解子进程"]
+    end
+    Worker -.->|领取、心跳、保存结果| DB
+    Child -.->|工具授权与预算| DB
+    Child -.->|仅启用时发送偏好文本| Model["外部模型 · 可选"]
+    classDef optional fill:#fff3d6,stroke:#b37816
+    class Worker,Child,Model optional

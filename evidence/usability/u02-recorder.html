@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V2-U02 失败场景理解 · 记录台</title>
+<style>
+  :root { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2933; background: #f5f7fa; }
+  body { margin: 0; padding: 24px 28px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 22px 0 8px; }
+  .muted { color: #5c6b7a; font-size: 13px; line-height: 1.6; }
+  .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 8px; padding: 14px 16px; margin: 12px 0 16px; }
+  .alert { border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .alert.warn { background: #fff7e6; border: 1px solid #f0b429; }
+  .alert.ok { background: #e8f5e9; border: 1px solid #66bb6a; }
+  .alert.err { background: #fdecea; border: 1px solid #e57373; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  label.inline { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+  input[type=text], input[type=number] { border: 1px solid #bcccdc; border-radius: 4px; padding: 4px 6px; font-size: 13px; }
+  input.wide { width: 150px; }
+  input.med { width: 90px; }
+  input.num { width: 64px; }
+  button { border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; background: #2f6fed; color: #fff; }
+  button.secondary { background: #e4e7eb; color: #1f2933; }
+  button.danger { background: #c62828; }
+  button:disabled { opacity: .45; cursor: default; }
+  #grid { min-width: 1400px; }
+  #grid td, #grid th { vertical-align: middle; }
+  .scenario { font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .scenario small { display: block; font-weight: 400; color: #5c6b7a; white-space: normal; width: 190px; }
+  table { border-collapse: collapse; background: #fff; }
+  th, td { border: 1px solid #d9e2ec; padding: 5px 6px; font-size: 12px; }
+  thead th { background: #eef2f7; position: sticky; top: 0; }
+  #savedList { font-size: 13px; line-height: 1.7; }
+  .scroll { overflow-x: auto; }
+  .ck { text-align: center; }
+  .note { color: #8a6d3b; }
+</style>
+</head>
+<body>
+  <h1>V2-U02 失败场景理解 · 记录台</h1>
+  <p class="muted">
+    方案阶段草稿（配套 <code>evidence/usability/U02_实验方案.md</code> 与 <code>U02_参与者任务单.md</code>）。
+    只记 P 编号，不写真实姓名。每行一个场景；<strong>总体正确</strong>自动按 Q1、Q2、Q3 三项均正确计算。
+    记录存在本浏览器 localStorage，换电脑或换浏览器前务必点「导出 CSV」。
+  </p>
+
+  <div class="card">
+    <div class="row">
+      <label class="inline">参与者编号
+        <input id="pid" type="text" class="med" placeholder="P01" list="pids">
+      </label>
+      <datalist id="pids"></datalist>
+      <span class="muted">先填 P 编号，再逐行选择/填写。</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="saveBtn">保存此参与者</button>
+      <button id="exportBtn" class="secondary">导出 CSV</button>
+      <button id="clearBtn" class="danger">清空全部记录</button>
+      <span id="notice"></span>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <table id="grid">
+      <thead>
+        <tr>
+          <th>场景</th>
+          <th>Q1 是否生效 回答</th><th>Q1 正确</th>
+          <th>Q2 当前哪版 回答</th><th>Q2 正确</th>
+          <th>Q3 下一步 回答</th><th>Q3 正确</th>
+          <th>附加回答</th><th>附加正确</th>
+          <th>总体正确</th>
+          <th>需提示</th>
+          <th>错误理解（原话）</th>
+          <th>用时(s)</th>
+          <th>备注</th>
+          <th>顺序</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="muted">「顺序」列填 1–7：该参与者看到这一屏的次序（可按参与者轮换）。Q1 回答建议取值：已生效 / 没生效 / 无法判断；Q2 回答：vN 或 尚无正式计划 / 不清楚。</p>
+
+  <h2>已保存的记录</h2>
+  <div id="savedList" class="muted"></div>
+  <p class="muted">导出文件为 <code>U02_records.csv</code>，可直接用 <code>python -m scripts.analyse_u02 --csv 导出的文件</code> 统计。</p>
+
+<script>
+(function () {
+  'use strict';
+  var STORAGE_KEY = 'studyflow-u02-records';
+  var SCENARIOS = [
+    { id: 'S1', label: 'S1 · 输入过期', hint: '草案已过期；当前版本不变；重新生成草案' },
+    { id: 'S2', label: 'S2 · 确认时被抢占', hint: '时段已被占用；未生效；重新排程/协商' },
+    { id: 'S3', label: 'S3 · 候选违规', hint: '草案违反硬约束；未生效；按违规项修正后重新生成' },
+    { id: 'S4a', label: 'S4a · 未找到方案', hint: 'NOT_FOUND；只是没搜到，不能断言无解' },
+    { id: 'S4b', label: 'S4b · 已证明不可行', hint: 'INFEASIBLE + 证明依据' },
+    { id: 'S5', label: 'S5 · 结果待核实', hint: '不确定；先用原请求核实；不要换新键重试' },
+    { id: 'S6', label: 'S6 · 无权限', hint: '普通成员只读；请管理者确认或调整角色' }
+  ];
+  // 方案 §4 的预设附加题只有 S3、S4a/S4b、S5；S1/S2 是临时追问，S6 无附加题。
+  // extraScope 随导出写入，统计脚本只把 formal 计入附加题分母。
+  var EXTRA_SCOPE = { S1: 'ad-hoc', S2: 'ad-hoc', S3: 'formal', S4a: 'formal', S4b: 'formal', S5: 'formal', S6: 'not-applicable' };
+  function scopeFor(scenarioId) { return EXTRA_SCOPE[scenarioId] || ''; }
+  var FIELDS = ['participantId','scenarioId','order','q1Answer','q1Correct','q2Answer','q2Correct','q3Answer','q3Correct','extraAnswer','extraCorrect','extraScope','overallCorrect','wrongUnderstanding','neededHint','elapsedSeconds','note'];
+
+  var records = load();
+  var $ = function (id) { return document.getElementById(id); };
+
+  function load() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!Array.isArray(arr)) return [];
+      // Old saved records have no extraScope: fill it from the scenario so the
+      // exported CSV always carries the plan's scope labels.
+      arr.forEach(function (r) { if (!r.extraScope) r.extraScope = scopeFor(r.scenarioId); });
+      return arr;
+    } catch (e) { return []; }
+  }
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch (e) { notice('localStorage 不可用，请立即导出 CSV。', 'warn'); }
+  }
+  function notice(message, kind) {
+    var el = $('notice');
+    el.className = message ? ('alert ' + (kind || 'ok')) : '';
+    el.textContent = message || '';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  function buildGrid() {
+    var tbody = $('grid').querySelector('tbody');
+    tbody.innerHTML = SCENARIOS.map(function (s, i) {
+      var n = 'r' + i;
+      return '<tr data-i="' + i + '" data-s="' + s.id + '">' +
+        '<td class="scenario">' + esc(s.label) + '<small>' + esc(s.hint) + '</small></td>' +
+        '<td><input class="med" type="text" data-f="q1Answer" list="q1opts"></td><td class="ck"><input type="checkbox" data-f="q1Correct"></td>' +
+        '<td><input class="med" type="text" data-f="q2Answer"></td><td class="ck"><input type="checkbox" data-f="q2Correct"></td>' +
+        '<td><input class="wide" type="text" data-f="q3Answer"></td><td class="ck"><input type="checkbox" data-f="q3Correct"></td>' +
+        '<td><input class="wide" type="text" data-f="extraAnswer"></td><td class="ck"><input type="checkbox" data-f="extraCorrect"></td>' +
+        '<td class="ck"><input type="checkbox" data-f="overallCorrect" title="自动计算：Q1、Q2、Q3 均正确" disabled></td>' +
+        '<td class="ck"><input type="checkbox" data-f="neededHint"></td>' +
+        '<td><input class="wide" type="text" data-f="wrongUnderstanding"></td>' +
+        '<td><input class="num" type="number" min="0" step="0.1" data-f="elapsedSeconds"></td>' +
+        '<td><input class="wide" type="text" data-f="note"></td>' +
+        '<td><input class="num" type="number" min="1" max="7" data-f="order" value="' + (i + 1) + '"></td>' +
+      '</tr>';
+    }).join('');
+    $('grid').addEventListener('change', function (e) {
+      var row = e.target.closest('tr'); if (!row) return;
+      var q1 = row.querySelector('[data-f="q1Correct"]').checked;
+      var q2 = row.querySelector('[data-f="q2Correct"]').checked;
+      var q3 = row.querySelector('[data-f="q3Correct"]').checked;
+      row.querySelector('[data-f="overallCorrect"]').checked = q1 && q2 && q3;
+    });
+  }
+
+  function readRow(row, pid) {
+    var v = function (name) { var el = row.querySelector('[data-f="' + name + '"]'); return el ? (el.type === 'checkbox' ? el.checked : el.value.trim()) : ''; };
+    return {
+      participantId: pid, scenarioId: row.getAttribute('data-s'), order: v('order'),
+      q1Answer: v('q1Answer'), q1Correct: v('q1Correct'), q2Answer: v('q2Answer'), q2Correct: v('q2Correct'),
+      q3Answer: v('q3Answer'), q3Correct: v('q3Correct'), extraAnswer: v('extraAnswer'), extraCorrect: v('extraCorrect'),
+      extraScope: scopeFor(row.getAttribute('data-s')),
+      overallCorrect: v('overallCorrect'), wrongUnderstanding: v('wrongUnderstanding'), neededHint: v('neededHint'),
+      elapsedSeconds: v('elapsedSeconds'), note: v('note')
+    };
+  }
+
+  function fillRow(row, rec) {
+    ['order','q1Answer','q1Correct','q2Answer','q2Correct','q3Answer','q3Correct','extraAnswer','extraCorrect','overallCorrect','wrongUnderstanding','neededHint','elapsedSeconds','note'].forEach(function (name) {
+      var el = row.querySelector('[data-f="' + name + '"]'); if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!rec[name]; else el.value = rec[name] == null ? '' : rec[name];
+    });
+  }
+
+  function renderSaved() {
+    var pids = [];
+    records.forEach(function (r) { if (pids.indexOf(r.participantId) < 0) pids.push(r.participantId); });
+    if (pids.length === 0) { $('savedList').textContent = '（还没有保存任何参与者）'; }
+    else {
+      $('savedList').innerHTML = pids.map(function (pid) {
+        var rows = records.filter(function (r) { return r.participantId === pid; });
+        var ok = rows.filter(function (r) { return r.overallCorrect === true || r.overallCorrect === 'true'; }).length;
+        return '<div><button class="secondary" data-pid="' + esc(pid) + '">载入 ' + esc(pid) + '</button> ' + rows.length + ' 场景，总体正确 ' + ok + '/' + rows.length + '</div>';
+      }).join('');
+      Array.prototype.forEach.call($('savedList').querySelectorAll('button[data-pid]'), function (b) {
+        b.addEventListener('click', function () { loadParticipant(b.getAttribute('data-pid')); });
+      });
+    }
+    var dl = $('pids'); dl.innerHTML = pids.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('');
+    $('exportBtn').disabled = records.length === 0;
+  }
+
+  function loadParticipant(pid) {
+    $('pid').value = pid;
+    var rows = records.filter(function (r) { return r.participantId === pid; });
+    Array.prototype.forEach.call($('grid').querySelectorAll('tbody tr'), function (row) {
+      var rec = rows.filter(function (r) { return r.scenarioId === row.getAttribute('data-s'); })[0];
+      if (rec) fillRow(row, rec);
+    });
+    notice('已载入 ' + pid + ' 的 ' + rows.length + ' 条记录。', 'ok');
+  }
+
+  $('saveBtn').addEventListener('click', function () {
+    var pid = $('pid').value.trim();
+    if (!pid) { notice('先填参与者编号（例如 P01）。', 'warn'); $('pid').focus(); return; }
+    var rows = Array.prototype.map.call($('grid').querySelectorAll('tbody tr'), function (row) { return readRow(row, pid); });
+    var some = rows.some(function (r) { return r.q1Answer || r.q2Answer || r.q3Answer || r.wrongUnderstanding; });
+    if (!some) { notice('还没有填写任何回答。', 'warn'); return; }
+    records = records.filter(function (r) { return r.participantId !== pid; }).concat(rows);
+    save(); renderSaved();
+    notice('已保存 ' + pid + '：' + rows.length + ' 个场景。', 'ok');
+  });
+
+  $('exportBtn').addEventListener('click', function () {
+    if (records.length === 0) return;
+    var q = function (v) { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [FIELDS.join(',')];
+    records.forEach(function (r) { lines.push(FIELDS.map(function (f) { return q(r[f]); }).join(',')); });
+    var blob = new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'U02_records.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    notice('已导出 U02_records.csv（' + records.length + ' 行）。', 'ok');
+  });
+
+  $('clearBtn').addEventListener('click', function () {
+    if (records.length === 0) return;
+    if (!confirm('清空全部 U02 记录？建议先导出 CSV。')) return;
+    records = []; save(); renderSaved();
+    Array.prototype.forEach.call($('grid').querySelectorAll('tbody tr'), function (row) {
+      Array.prototype.forEach.call(row.querySelectorAll('input'), function (el) { if (el.type === 'checkbox') el.checked = false; else el.value = el.dataset.f === 'order' ? el.value : ''; });
+    });
+    notice('已清空。', 'warn');
+  });
+
+  buildGrid();
+  renderSaved();
+  // Datalist for the Q1 answer choices, shared by the 7 rows.
+  var dl = document.createElement('datalist'); dl.id = 'q1opts';
+  ['已生效','没生效','无法判断'].forEach(function (x) { var o = document.createElement('option'); o.value = x; dl.appendChild(o); });
+  document.body.appendChild(dl);
+})();
+</script>
+</body>
+</html>

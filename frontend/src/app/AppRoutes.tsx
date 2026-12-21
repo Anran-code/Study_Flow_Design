@@ -18,11 +18,12 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 function PlanRoute() {
   const ctx = useAssignmentContext()
+  if (!ctx) return <p className="muted">加入空间后即可查看计划。</p>
   return (
     <PlanPage
+      key={ctx.assignmentId}
       workspaceId={ctx.workspaceId}
       assignmentId={ctx.assignmentId}
-      proposals={ctx.proposals}
       canConfirm={ctx.canConfirm}
     />
   )

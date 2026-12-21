@@ -30,6 +30,10 @@ export type ApiErrorCode =
   | 'ALREADY_APPLIED'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'CONFIRMATION_RETRYABLE'
+  | 'PLANNING_BUSY'
+  | 'PLANNING_RETRYABLE'
+  | 'REQUEST_ID_REUSED'
+  | 'PLANNING_ALREADY_ACTIVE'
   | 'AVAILABILITY_VERSION_CONFLICT'
   | 'INVALID_AVAILABILITY'
   | 'INVALID_PREVIEW_RANGE'
@@ -151,6 +155,8 @@ export const api = {
     request<T>(path, { ...options, method: 'POST', body }),
   put: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'PUT', body }),
+  patch: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
+    request<T>(path, { ...options, method: 'PATCH', body }),
   del: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'DELETE' }),
 }

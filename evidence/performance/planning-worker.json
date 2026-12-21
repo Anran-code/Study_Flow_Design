@@ -1,0 +1,1501 @@
+{
+  "executedAt": "2026-12-11T08:50:49.390330+00:00",
+  "gitBase": "f2c29fa9aee55e2cecbf87beca4657b0e28e6f42",
+  "sourceHashes": {
+    "backend/app/availability.py": "3ffbd2e1751dcfcdfc0697c76c252f318542c015db851170b75d4fcfef01dda3",
+    "backend/app/contracts.py": "238196c949989cd2c9225380e8234bdf060515f1783e8be4d406c79594a1f614",
+    "backend/app/db.py": "4d55eac9cc70def55bda7f88e27a73b800a1c1a0e893598d52b0865f054f476b",
+    "backend/app/main.py": "ca2cbb5b32fd5f7e45ab193f2f21bd934041c58d6174e6065d214dbf2815de9c",
+    "backend/app/plans.py": "280d7487bc1ad84b5bbe7edee79e758081a765a2ce3cac9b64239fd86b4181c9",
+    "backend/app/security.py": "75376671fd2519af4063dcc12573982719d3c399595decf752e72319d52e0d76",
+    "backend/app/validation.py": "79ea4093eb49eacdfa9b84b583552a53c3ff456d81c2c49d43b955c355529ade",
+    "backend/app/worker.py": "b93028213cefee45af847e90d931856f03babfbf40b252510b1348d4bcd561c6",
+    "backend/app/__init__.py": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+    "backend/app/agent/preferences.py": "005eb8b4996b0000e98784da7ffcd210297f228832f2c4afc0eea7ca5a6bd662",
+    "backend/app/agent/__init__.py": "c16f8dda86e490a8e6c107cd7e48985d63cd3ca4e3c4a83482c9b667e480fc72",
+    "backend/app/planning/contracts.py": "a3fc52ce84d408d7a3e000d7f7dc8cc8302c7a1fb2e637134e2301bb66e3dbd3",
+    "backend/app/planning/routes.py": "409932faf60e2e6909232f278bc670ef2f4c1bc5e21d31e4688797ae145f909d",
+    "backend/app/planning/service.py": "43e5596259e3fbf4030caabc6c04e5d5acc09b0fcdfb9ffa8f63f9f3b8ad017f",
+    "backend/app/planning/worker.py": "a5a9f2eb1363427a99fe69213d324bd900b8798b2b08fb40831b9fab04bcc69b",
+    "backend/app/planning/__init__.py": "b565bf4deb3322b93bb815b5a1dce765a9930c97e22a4cd0720e647661bdccf9",
+    "backend/app/scheduling/rules.py": "d3e83a920edb5e085b0cf8c6f4cc024243c2e5e145087d4be190217031baa37e",
+    "backend/app/scheduling/solver.py": "6e5a1bc5e8338a7024d85df650d34d07183cdca88440560a02947b709f4c37bb",
+    "backend/app/scheduling/__init__.py": "5e244a5d79a54c7683e8744e8f44d039330c678a2f814fcbc2a5420766953133",
+    "scripts/benchmark_worker.py": "8991a0496ffe6f93f6005c968b1b396207c156a702541f893573cffe9ecb9880"
+  },
+  "environment": {
+    "python": "3.12.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "logicalCPUs": 22,
+    "resourceLimits": "Host resources; NOT restricted to the proposed 2 CPU / 4 GiB reference environment."
+  },
+  "scenario": {
+    "batches": 30,
+    "arrivalsPerBatch": 5,
+    "workers": 2,
+    "tasksPerAssignment": 20,
+    "members": 5,
+    "days": 14,
+    "aiEnabled": false
+  },
+  "summary": {
+    "count": 150,
+    "feasible": 150,
+    "queueP95Seconds": 4.239592,
+    "totalP95Seconds": 5.99228
+  },
+  "runs": [
+    {
+      "batch": 0,
+      "runId": "3ba22a45-0a22-4112-b039-66e893761d93",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.831168,
+      "totalSeconds": 4.912676,
+      "error": null
+    },
+    {
+      "batch": 0,
+      "runId": "4eba2bac-e7aa-4e66-930f-ef4dc6d1c297",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.639032,
+      "totalSeconds": 4.729565,
+      "error": null
+    },
+    {
+      "batch": 0,
+      "runId": "59f86289-baba-46b2-aa34-9a7bf5bb2f98",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.929171,
+      "totalSeconds": 2.996428,
+      "error": null
+    },
+    {
+      "batch": 0,
+      "runId": "b5550214-29f4-4f2b-8328-b025908a45da",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.568638,
+      "totalSeconds": 6.469183,
+      "error": null
+    },
+    {
+      "batch": 0,
+      "runId": "f3aa3804-9e93-4ff9-bfbd-bc93a5a43179",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.156874,
+      "totalSeconds": 3.311361,
+      "error": null
+    },
+    {
+      "batch": 1,
+      "runId": "10ff6f4f-2670-4ed3-9d05-c154d74a6859",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.469572,
+      "totalSeconds": 4.4084,
+      "error": null
+    },
+    {
+      "batch": 1,
+      "runId": "111e6fe1-9ab9-4a4b-989d-263720b20275",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.065337,
+      "totalSeconds": 3.010522,
+      "error": null
+    },
+    {
+      "batch": 1,
+      "runId": "34e86093-746c-4bc4-b115-7409e8bb080b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.694073,
+      "totalSeconds": 4.668386,
+      "error": null
+    },
+    {
+      "batch": 1,
+      "runId": "dd48e768-c599-44a6-b6c4-14ea03611722",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.962531,
+      "totalSeconds": 2.895177,
+      "error": null
+    },
+    {
+      "batch": 1,
+      "runId": "ef9f13ec-9cbe-40ca-8c60-53b838d43c1c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.235836,
+      "totalSeconds": 6.074026,
+      "error": null
+    },
+    {
+      "batch": 2,
+      "runId": "2ac95398-022d-4ad1-8e65-3b79e4b39fff",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.506897,
+      "totalSeconds": 4.47454,
+      "error": null
+    },
+    {
+      "batch": 2,
+      "runId": "75ec7b6a-c3cc-472c-bce6-3c27cc1cf168",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.014221,
+      "totalSeconds": 3.017094,
+      "error": null
+    },
+    {
+      "batch": 2,
+      "runId": "8c6432dd-dffe-4f98-ad0c-965329922f45",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.819282,
+      "totalSeconds": 2.850839,
+      "error": null
+    },
+    {
+      "batch": 2,
+      "runId": "b03acd86-f7e8-4f18-8c60-3798fd41ccd0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.679049,
+      "totalSeconds": 4.644341,
+      "error": null
+    },
+    {
+      "batch": 2,
+      "runId": "ba186776-b931-4e0b-9c60-c39da6dc7e74",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.299851,
+      "totalSeconds": 6.402821,
+      "error": null
+    },
+    {
+      "batch": 3,
+      "runId": "6ced18a1-e33d-4092-aa6d-94a2bc1c9944",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.73304,
+      "totalSeconds": 4.749207,
+      "error": null
+    },
+    {
+      "batch": 3,
+      "runId": "70ad2a84-aec1-4af7-86ce-338a402695ff",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.017018,
+      "totalSeconds": 3.199164,
+      "error": null
+    },
+    {
+      "batch": 3,
+      "runId": "85d22e21-f2d3-4f5b-a002-3d3162947237",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.423491,
+      "totalSeconds": 6.400455,
+      "error": null
+    },
+    {
+      "batch": 3,
+      "runId": "dc8cc533-8069-4ea1-a79f-ce99b1e29954",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.814157,
+      "totalSeconds": 2.806895,
+      "error": null
+    },
+    {
+      "batch": 3,
+      "runId": "fd7be9ae-ef67-4777-9876-0d9d8c63091a",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.695531,
+      "totalSeconds": 4.772164,
+      "error": null
+    },
+    {
+      "batch": 4,
+      "runId": "1aa4c412-256f-4659-8002-83eb23a3048b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.848798,
+      "totalSeconds": 2.894437,
+      "error": null
+    },
+    {
+      "batch": 4,
+      "runId": "326c9108-0df0-4185-94ad-ee4639096692",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.738819,
+      "totalSeconds": 4.72782,
+      "error": null
+    },
+    {
+      "batch": 4,
+      "runId": "b90ce8b4-e825-436c-baa1-f25d46ce6dc7",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.506604,
+      "totalSeconds": 4.558553,
+      "error": null
+    },
+    {
+      "batch": 4,
+      "runId": "e4abcd8e-4239-4d1a-8923-1d619bb71a3e",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.038223,
+      "totalSeconds": 3.056335,
+      "error": null
+    },
+    {
+      "batch": 4,
+      "runId": "eae2915e-6e54-458a-aaf3-cd0a6e56be30",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.336129,
+      "totalSeconds": 6.371417,
+      "error": null
+    },
+    {
+      "batch": 5,
+      "runId": "5ec525af-f9c7-42c4-9019-bad4a5291ea8",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.714867,
+      "totalSeconds": 4.735018,
+      "error": null
+    },
+    {
+      "batch": 5,
+      "runId": "a4d3d805-bd00-4416-996f-196e22959837",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.899419,
+      "totalSeconds": 2.891291,
+      "error": null
+    },
+    {
+      "batch": 5,
+      "runId": "a64556fe-49f9-42af-ae3a-d25979a5e6c1",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.633126,
+      "totalSeconds": 4.719119,
+      "error": null
+    },
+    {
+      "batch": 5,
+      "runId": "e0b8de23-609c-46de-9f66-c6345ea6bd75",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.19727,
+      "totalSeconds": 3.164168,
+      "error": null
+    },
+    {
+      "batch": 5,
+      "runId": "f4a06d78-a03b-4a86-96f8-f05b6f79b3ce",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.302773,
+      "totalSeconds": 6.216852,
+      "error": null
+    },
+    {
+      "batch": 6,
+      "runId": "0eb2a94d-7af7-4bd0-96d2-d1daebd25b68",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.129317,
+      "totalSeconds": 3.053706,
+      "error": null
+    },
+    {
+      "batch": 6,
+      "runId": "2a5021d6-e900-448d-beea-080ec6ca3e3e",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.558312,
+      "totalSeconds": 4.608736,
+      "error": null
+    },
+    {
+      "batch": 6,
+      "runId": "2e6d9e9b-25dc-4d30-9eb9-53d469106f97",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.239592,
+      "totalSeconds": 6.167476,
+      "error": null
+    },
+    {
+      "batch": 6,
+      "runId": "cd4795f3-9fc6-45fc-ab21-ce076de36db9",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.731119,
+      "totalSeconds": 4.70105,
+      "error": null
+    },
+    {
+      "batch": 6,
+      "runId": "e0a5b8e8-c553-41fc-b376-193f7bbe9672",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.932432,
+      "totalSeconds": 2.881772,
+      "error": null
+    },
+    {
+      "batch": 7,
+      "runId": "825084f6-f056-40a8-b3da-86648b5f1e97",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.466522,
+      "totalSeconds": 5.360727,
+      "error": null
+    },
+    {
+      "batch": 7,
+      "runId": "8df20a10-8d26-4e86-815f-3cd588f2f5db",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.819826,
+      "totalSeconds": 2.318747,
+      "error": null
+    },
+    {
+      "batch": 7,
+      "runId": "8f365744-86b0-441d-86a8-62c14aa4286d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.958059,
+      "totalSeconds": 3.637718,
+      "error": null
+    },
+    {
+      "batch": 7,
+      "runId": "ec5da1d5-9751-4df3-b13a-c98ced8c3419",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.080198,
+      "totalSeconds": 3.689294,
+      "error": null
+    },
+    {
+      "batch": 7,
+      "runId": "f8a30f43-8ace-47d7-ac6b-3fe324d8b4fc",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.675651,
+      "totalSeconds": 2.303504,
+      "error": null
+    },
+    {
+      "batch": 8,
+      "runId": "0de65dbb-23a5-42a1-a8c9-8edbdab57ca0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.672781,
+      "totalSeconds": 4.713731,
+      "error": null
+    },
+    {
+      "batch": 8,
+      "runId": "4d8dd0c2-7969-4a69-a1a5-6750e9b90b6c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.566484,
+      "totalSeconds": 4.595215,
+      "error": null
+    },
+    {
+      "batch": 8,
+      "runId": "a8321b05-2dab-4c6f-beaf-7a83a82cd438",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.004371,
+      "totalSeconds": 3.015757,
+      "error": null
+    },
+    {
+      "batch": 8,
+      "runId": "ba11be0a-f230-45f7-8607-01c5d278907c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.383928,
+      "totalSeconds": 5.933469,
+      "error": null
+    },
+    {
+      "batch": 8,
+      "runId": "ba3b58d4-febd-4791-a888-8df204518bc8",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.802594,
+      "totalSeconds": 2.909916,
+      "error": null
+    },
+    {
+      "batch": 9,
+      "runId": "70fba584-cf38-416a-9ee5-eac3aedcf920",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.966575,
+      "totalSeconds": 2.510906,
+      "error": null
+    },
+    {
+      "batch": 9,
+      "runId": "9b89c5a3-baa6-4973-af6b-c21312b5b751",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.092834,
+      "totalSeconds": 3.728655,
+      "error": null
+    },
+    {
+      "batch": 9,
+      "runId": "b6120f3f-bb66-45f7-8070-631c7d735879",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.456414,
+      "totalSeconds": 4.787351,
+      "error": null
+    },
+    {
+      "batch": 9,
+      "runId": "b67a9b14-88b6-421a-b020-a5493524886c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.806689,
+      "totalSeconds": 2.442371,
+      "error": null
+    },
+    {
+      "batch": 9,
+      "runId": "bb52b7d4-037f-4773-8c79-103ed5dd0218",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.160944,
+      "totalSeconds": 3.82143,
+      "error": null
+    },
+    {
+      "batch": 10,
+      "runId": "0942cfab-403c-47b2-ab7c-71605bd7f222",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.47245,
+      "totalSeconds": 5.134237,
+      "error": null
+    },
+    {
+      "batch": 10,
+      "runId": "52cd1a5c-69e0-4d3a-a92a-3919bf17c3dd",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.107624,
+      "totalSeconds": 3.809675,
+      "error": null
+    },
+    {
+      "batch": 10,
+      "runId": "bb45456d-aa5d-4416-9f02-59c387619fc7",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.871956,
+      "totalSeconds": 3.509846,
+      "error": null
+    },
+    {
+      "batch": 10,
+      "runId": "c89179c1-f8d6-4573-9e31-904c69004a06",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.727608,
+      "totalSeconds": 2.213423,
+      "error": null
+    },
+    {
+      "batch": 10,
+      "runId": "dd1ffc69-89c6-4c31-8c10-bd01ecfa161d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.790667,
+      "totalSeconds": 2.254008,
+      "error": null
+    },
+    {
+      "batch": 11,
+      "runId": "1c328f20-6824-4606-95f3-446024d18ae6",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.810763,
+      "totalSeconds": 2.289794,
+      "error": null
+    },
+    {
+      "batch": 11,
+      "runId": "97379139-cb58-4b68-8fe1-e706a8b31d86",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.23055,
+      "totalSeconds": 4.806568,
+      "error": null
+    },
+    {
+      "batch": 11,
+      "runId": "ae45db33-4d66-4bc6-ae4a-e2dfc5497f78",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.658164,
+      "totalSeconds": 2.152491,
+      "error": null
+    },
+    {
+      "batch": 11,
+      "runId": "bddf9be7-b5d7-4f02-86d2-eee57aa8036c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.044643,
+      "totalSeconds": 3.536181,
+      "error": null
+    },
+    {
+      "batch": 11,
+      "runId": "c4437001-951f-4c5e-81b3-972197e57642",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.915968,
+      "totalSeconds": 3.297176,
+      "error": null
+    },
+    {
+      "batch": 12,
+      "runId": "7a6b1abd-2f0f-4b3a-aac3-874a69f288a6",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.083879,
+      "totalSeconds": 3.68951,
+      "error": null
+    },
+    {
+      "batch": 12,
+      "runId": "94765002-fd49-4c2b-b189-a113d2be0739",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.759935,
+      "totalSeconds": 2.190238,
+      "error": null
+    },
+    {
+      "batch": 12,
+      "runId": "94d5cf61-781b-47f3-bb73-0d89602dcfb0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.086349,
+      "totalSeconds": 4.772658,
+      "error": null
+    },
+    {
+      "batch": 12,
+      "runId": "97c3f1a1-70e3-4bc1-99b7-6c44035c6ff5",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.944041,
+      "totalSeconds": 3.354113,
+      "error": null
+    },
+    {
+      "batch": 12,
+      "runId": "cc45739a-2076-48a7-9b2b-5aa442d7b0dc",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.001241,
+      "totalSeconds": 2.415168,
+      "error": null
+    },
+    {
+      "batch": 13,
+      "runId": "0f8cb375-8cdd-4572-bb2b-45ae03ab2a50",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.321216,
+      "totalSeconds": 4.792549,
+      "error": null
+    },
+    {
+      "batch": 13,
+      "runId": "63a2d858-174b-457d-ba7a-0157e8a0236c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.122544,
+      "totalSeconds": 3.651038,
+      "error": null
+    },
+    {
+      "batch": 13,
+      "runId": "7530c02b-8f15-48c4-8785-06e936fa5b30",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.206982,
+      "totalSeconds": 3.59561,
+      "error": null
+    },
+    {
+      "batch": 13,
+      "runId": "7ae6e4d5-b526-46c8-9b3d-0030349875e9",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.908147,
+      "totalSeconds": 2.479627,
+      "error": null
+    },
+    {
+      "batch": 13,
+      "runId": "a156de6f-947d-4dfa-87cf-3753d6bee1f0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.728534,
+      "totalSeconds": 2.319012,
+      "error": null
+    },
+    {
+      "batch": 14,
+      "runId": "1773d132-66e6-4949-84ee-dd2f75ae6db4",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.95285,
+      "totalSeconds": 5.675458,
+      "error": null
+    },
+    {
+      "batch": 14,
+      "runId": "23340289-6a3b-4022-b5a2-db8002cf09f2",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.948861,
+      "totalSeconds": 3.997554,
+      "error": null
+    },
+    {
+      "batch": 14,
+      "runId": "757a89b3-eb82-41c3-aa65-be93234458bf",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.156249,
+      "totalSeconds": 4.321261,
+      "error": null
+    },
+    {
+      "batch": 14,
+      "runId": "89ec4cff-5adb-4426-bd9c-6e926a0c25d1",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.679492,
+      "totalSeconds": 2.177916,
+      "error": null
+    },
+    {
+      "batch": 14,
+      "runId": "c7856640-a056-48d1-8894-39b2ddeb06f0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.827297,
+      "totalSeconds": 2.381005,
+      "error": null
+    },
+    {
+      "batch": 15,
+      "runId": "1b11832f-3a59-45d5-87d6-bc31dc9feeb7",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.888437,
+      "totalSeconds": 3.28602,
+      "error": null
+    },
+    {
+      "batch": 15,
+      "runId": "2e843e3a-4383-4a45-ae76-4b688e1a462d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.713049,
+      "totalSeconds": 2.088805,
+      "error": null
+    },
+    {
+      "batch": 15,
+      "runId": "2e93d898-94c0-42a6-896f-8ff30714263d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.662066,
+      "totalSeconds": 2.13288,
+      "error": null
+    },
+    {
+      "batch": 15,
+      "runId": "93dcc973-9fb5-4c6c-bff5-c6367d4aecfa",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.990832,
+      "totalSeconds": 4.497399,
+      "error": null
+    },
+    {
+      "batch": 15,
+      "runId": "b375e41e-1aed-431d-8041-fcce26382cc9",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.863239,
+      "totalSeconds": 3.238047,
+      "error": null
+    },
+    {
+      "batch": 16,
+      "runId": "21f5f238-f1cd-4e16-b6f3-52c8f4ccc096",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.62795,
+      "totalSeconds": 2.291715,
+      "error": null
+    },
+    {
+      "batch": 16,
+      "runId": "69395e81-a610-45b5-9d9e-e91e58fcf4f6",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.878865,
+      "totalSeconds": 2.598312,
+      "error": null
+    },
+    {
+      "batch": 16,
+      "runId": "9b4122b3-cda4-4505-9d8f-6247c591d695",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.921135,
+      "totalSeconds": 5.562204,
+      "error": null
+    },
+    {
+      "batch": 16,
+      "runId": "9f3fed6e-ad1b-4d26-a78c-d0a4f2cdde4d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.090739,
+      "totalSeconds": 4.034316,
+      "error": null
+    },
+    {
+      "batch": 16,
+      "runId": "aaf88e71-9ff1-4453-81e4-28f317eec639",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.213252,
+      "totalSeconds": 4.146903,
+      "error": null
+    },
+    {
+      "batch": 17,
+      "runId": "022d4b88-9132-409a-ae0d-6ea2cd489112",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.158962,
+      "totalSeconds": 4.647469,
+      "error": null
+    },
+    {
+      "batch": 17,
+      "runId": "6640da24-2ecd-4c51-ad51-c13885c077ec",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.819077,
+      "totalSeconds": 3.345731,
+      "error": null
+    },
+    {
+      "batch": 17,
+      "runId": "a7e02b94-8e9b-4343-a2c4-71cbd5bff903",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.679085,
+      "totalSeconds": 2.161162,
+      "error": null
+    },
+    {
+      "batch": 17,
+      "runId": "cfce7f91-8e96-4ac2-9155-c2a831c3a148",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.875877,
+      "totalSeconds": 3.396019,
+      "error": null
+    },
+    {
+      "batch": 17,
+      "runId": "df17b8a8-84a0-4e68-8295-6c40b3c759fe",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.815462,
+      "totalSeconds": 2.202748,
+      "error": null
+    },
+    {
+      "batch": 18,
+      "runId": "030bfbb6-39d9-4aa7-abfe-3bca01459a57",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.748122,
+      "totalSeconds": 2.755383,
+      "error": null
+    },
+    {
+      "batch": 18,
+      "runId": "b113e6a2-b19d-4ba3-b685-4b786c94ba0d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.612739,
+      "totalSeconds": 2.642478,
+      "error": null
+    },
+    {
+      "batch": 18,
+      "runId": "b6e8a43a-1b2a-481d-b62f-37766d14c8df",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.446979,
+      "totalSeconds": 4.404983,
+      "error": null
+    },
+    {
+      "batch": 18,
+      "runId": "caa572d4-de05-48d5-8a46-583f7dd3528b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.553022,
+      "totalSeconds": 4.514179,
+      "error": null
+    },
+    {
+      "batch": 18,
+      "runId": "fca02a5c-e351-4c76-ab48-e0ca61006a33",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.305424,
+      "totalSeconds": 5.99228,
+      "error": null
+    },
+    {
+      "batch": 19,
+      "runId": "36d7cf9f-a4be-49f0-bcfd-22174deff2b4",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.153662,
+      "totalSeconds": 4.551939,
+      "error": null
+    },
+    {
+      "batch": 19,
+      "runId": "484e692f-8b2d-4164-b4e1-130aedfa6526",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.691314,
+      "totalSeconds": 2.075213,
+      "error": null
+    },
+    {
+      "batch": 19,
+      "runId": "5afd4d2f-e20f-443b-8ee8-87269d253fb0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.553185,
+      "totalSeconds": 2.054575,
+      "error": null
+    },
+    {
+      "batch": 19,
+      "runId": "b9b30210-a0bb-4725-9d57-7000e1ff8af4",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.847715,
+      "totalSeconds": 3.377715,
+      "error": null
+    },
+    {
+      "batch": 19,
+      "runId": "c59c31a0-9d7b-486c-b20a-0e30291a88d7",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.825866,
+      "totalSeconds": 3.269149,
+      "error": null
+    },
+    {
+      "batch": 20,
+      "runId": "2154f7e7-69cb-4b7b-bfb1-b01bac6ae552",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.884389,
+      "totalSeconds": 2.224033,
+      "error": null
+    },
+    {
+      "batch": 20,
+      "runId": "49e97813-2495-486c-ab21-f6ac08d834f9",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.808591,
+      "totalSeconds": 3.213785,
+      "error": null
+    },
+    {
+      "batch": 20,
+      "runId": "a102559e-276b-4597-8436-50ce50989317",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.986251,
+      "totalSeconds": 4.395253,
+      "error": null
+    },
+    {
+      "batch": 20,
+      "runId": "beb19661-9619-4f16-92ef-600d2bb5e231",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.741781,
+      "totalSeconds": 3.145626,
+      "error": null
+    },
+    {
+      "batch": 20,
+      "runId": "e539dbeb-c15c-467f-8e48-e0b767920692",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.723689,
+      "totalSeconds": 2.067011,
+      "error": null
+    },
+    {
+      "batch": 21,
+      "runId": "129a847d-fbe4-4203-9515-51b407099a34",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.054033,
+      "totalSeconds": 3.368802,
+      "error": null
+    },
+    {
+      "batch": 21,
+      "runId": "393ca75d-cd0b-494a-84d8-93a59a65e533",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.790797,
+      "totalSeconds": 2.322146,
+      "error": null
+    },
+    {
+      "batch": 21,
+      "runId": "a5b9e606-dfb0-44fd-bb3d-3fb1812ad19e",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.043439,
+      "totalSeconds": 4.513987,
+      "error": null
+    },
+    {
+      "batch": 21,
+      "runId": "bcd50552-67bf-44c5-be11-e9ff381b877b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.841698,
+      "totalSeconds": 3.276112,
+      "error": null
+    },
+    {
+      "batch": 21,
+      "runId": "cdcbdb01-1ddc-447e-9e75-4233fc2b548f",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.651858,
+      "totalSeconds": 2.137557,
+      "error": null
+    },
+    {
+      "batch": 22,
+      "runId": "a1ece8e8-ef47-4272-882d-ff2ad82e538e",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.542329,
+      "totalSeconds": 4.463586,
+      "error": null
+    },
+    {
+      "batch": 22,
+      "runId": "c7c623ad-0138-417a-957d-e9776f088516",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.791605,
+      "totalSeconds": 2.717081,
+      "error": null
+    },
+    {
+      "batch": 22,
+      "runId": "d36d87e1-de6e-4337-84f0-fbf4c1cb790b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.376276,
+      "totalSeconds": 4.223807,
+      "error": null
+    },
+    {
+      "batch": 22,
+      "runId": "e09ee2f5-52a1-4516-b93c-76aacf7f209b",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 4.115848,
+      "totalSeconds": 5.47726,
+      "error": null
+    },
+    {
+      "batch": 22,
+      "runId": "ff93e7c0-20c8-44eb-9c59-de97c0d55e59",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.994846,
+      "totalSeconds": 2.894397,
+      "error": null
+    },
+    {
+      "batch": 23,
+      "runId": "53725463-1126-4c58-8fd2-204547109929",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.770814,
+      "totalSeconds": 2.543495,
+      "error": null
+    },
+    {
+      "batch": 23,
+      "runId": "725cef18-bd5f-4f5c-9636-a93cb21c5d1d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.901395,
+      "totalSeconds": 5.287065,
+      "error": null
+    },
+    {
+      "batch": 23,
+      "runId": "763f4d5a-57b8-46fc-9782-54ab75bd5ae5",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.195931,
+      "totalSeconds": 4.144012,
+      "error": null
+    },
+    {
+      "batch": 23,
+      "runId": "847590c8-3ed6-4156-84f2-8f5f15ca3f99",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.640476,
+      "totalSeconds": 2.307435,
+      "error": null
+    },
+    {
+      "batch": 23,
+      "runId": "fdadfc6c-9674-4284-9830-182bbcf3c0d2",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.261494,
+      "totalSeconds": 4.200015,
+      "error": null
+    },
+    {
+      "batch": 24,
+      "runId": "18b59e72-7fb9-4fa8-adea-dd01a65eef53",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 2.913687,
+      "totalSeconds": 4.381866,
+      "error": null
+    },
+    {
+      "batch": 24,
+      "runId": "1a412ac4-a561-412a-a38d-bc7d8115ed18",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.818978,
+      "totalSeconds": 3.135325,
+      "error": null
+    },
+    {
+      "batch": 24,
+      "runId": "1dd5d625-b022-48b8-92f3-84b18e24e6cf",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.653551,
+      "totalSeconds": 2.092416,
+      "error": null
+    },
+    {
+      "batch": 24,
+      "runId": "40b00e77-9363-4f6e-95aa-ddb43a93555c",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.796455,
+      "totalSeconds": 2.159437,
+      "error": null
+    },
+    {
+      "batch": 24,
+      "runId": "5e91e7a7-96a4-457e-8d30-2095e8766247",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.85938,
+      "totalSeconds": 3.283165,
+      "error": null
+    },
+    {
+      "batch": 25,
+      "runId": "037457f7-1532-439b-8c16-d31db4686930",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.945174,
+      "totalSeconds": 3.896003,
+      "error": null
+    },
+    {
+      "batch": 25,
+      "runId": "2f4a7df2-6dbc-4542-b4b1-44b7716ecc17",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.535372,
+      "totalSeconds": 5.088707,
+      "error": null
+    },
+    {
+      "batch": 25,
+      "runId": "978b5658-2bfa-4f43-a545-fc05ddd186d8",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.648452,
+      "totalSeconds": 2.046816,
+      "error": null
+    },
+    {
+      "batch": 25,
+      "runId": "e1bf45b4-fef3-4260-97fb-89c561046101",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.745348,
+      "totalSeconds": 3.591047,
+      "error": null
+    },
+    {
+      "batch": 25,
+      "runId": "f55badb0-75db-4f85-9240-3102ab66e5e4",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.802852,
+      "totalSeconds": 2.178631,
+      "error": null
+    },
+    {
+      "batch": 26,
+      "runId": "282f297d-7002-4879-906c-5564dddd622e",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.031711,
+      "totalSeconds": 4.445224,
+      "error": null
+    },
+    {
+      "batch": 26,
+      "runId": "a0433122-35b2-4e48-a123-840ab2d678e1",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.665275,
+      "totalSeconds": 2.082715,
+      "error": null
+    },
+    {
+      "batch": 26,
+      "runId": "bcec06ee-7bea-4ed0-981e-0998a5fd0fd9",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.975019,
+      "totalSeconds": 3.372087,
+      "error": null
+    },
+    {
+      "batch": 26,
+      "runId": "d1351345-7d4d-4952-baca-aeb568f50ac7",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.742988,
+      "totalSeconds": 3.249951,
+      "error": null
+    },
+    {
+      "batch": 26,
+      "runId": "d2cd6103-4d7a-4d76-a8a0-ab763a73b6d3",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.799587,
+      "totalSeconds": 2.196008,
+      "error": null
+    },
+    {
+      "batch": 27,
+      "runId": "3b8e2d53-d309-4bca-a0f4-ae33f103c22d",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.826847,
+      "totalSeconds": 3.341097,
+      "error": null
+    },
+    {
+      "batch": 27,
+      "runId": "79e068b2-e5e6-4151-b8f5-e0a6c52fb490",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.149989,
+      "totalSeconds": 4.795639,
+      "error": null
+    },
+    {
+      "batch": 27,
+      "runId": "c65fafc3-1177-4b92-83e5-46b2054d91f2",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.715652,
+      "totalSeconds": 3.270525,
+      "error": null
+    },
+    {
+      "batch": 27,
+      "runId": "cc7a881a-2a53-46d0-9b73-0d26013fd8e2",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.550904,
+      "totalSeconds": 1.898106,
+      "error": null
+    },
+    {
+      "batch": 27,
+      "runId": "e3ba41e2-8f2f-4a89-891e-69440b205f36",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.695294,
+      "totalSeconds": 2.09237,
+      "error": null
+    },
+    {
+      "batch": 28,
+      "runId": "0605c172-d427-45b9-a06d-8bab9c572c42",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.779076,
+      "totalSeconds": 2.152155,
+      "error": null
+    },
+    {
+      "batch": 28,
+      "runId": "06f4d543-822e-4dd7-8dc5-b93ab51aa7d5",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.915409,
+      "totalSeconds": 2.390323,
+      "error": null
+    },
+    {
+      "batch": 28,
+      "runId": "1c7991fa-e2cf-4d01-8c57-bcbb86274e09",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.02838,
+      "totalSeconds": 4.636763,
+      "error": null
+    },
+    {
+      "batch": 28,
+      "runId": "43863ca3-a1a0-420a-9535-97644f5376e5",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.80658,
+      "totalSeconds": 3.194506,
+      "error": null
+    },
+    {
+      "batch": 28,
+      "runId": "a3cace31-ce13-41b6-850f-f1acd1140d72",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.878387,
+      "totalSeconds": 3.269179,
+      "error": null
+    },
+    {
+      "batch": 29,
+      "runId": "14afc30a-e618-4a4e-81a8-9df00e8f57cd",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.967338,
+      "totalSeconds": 3.538094,
+      "error": null
+    },
+    {
+      "batch": 29,
+      "runId": "1972ae87-f836-44a7-b2ff-24e12686beac",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.585249,
+      "totalSeconds": 2.052793,
+      "error": null
+    },
+    {
+      "batch": 29,
+      "runId": "2db21143-d750-4d99-bbaf-5bc82c998676",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 1.84314,
+      "totalSeconds": 3.330626,
+      "error": null
+    },
+    {
+      "batch": 29,
+      "runId": "4ee4719e-edd4-4122-9b78-69f35dd460c0",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 3.243531,
+      "totalSeconds": 4.681721,
+      "error": null
+    },
+    {
+      "batch": 29,
+      "runId": "5d81e509-0f1b-457e-a7ea-347021879466",
+      "status": "COMPLETED",
+      "kind": "FEASIBLE",
+      "queueSeconds": 0.821294,
+      "totalSeconds": 2.332535,
+      "error": null
+    }
+  ],
+  "burst": [
+    {
+      "assignment": 0,
+      "accepted": true,
+      "runId": "701e159d-07b5-491d-8692-5a399c57f904"
+    },
+    {
+      "assignment": 1,
+      "accepted": true,
+      "runId": "79510ece-4a20-4915-9d82-618ec6616bf0"
+    },
+    {
+      "assignment": 2,
+      "accepted": true,
+      "runId": "47e94878-2d8e-4ff5-9322-b0383f83a58b"
+    },
+    {
+      "assignment": 3,
+      "accepted": true,
+      "runId": "fa2b105e-e96c-44ec-a06c-f863b6de0ebc"
+    },
+    {
+      "assignment": 4,
+      "accepted": true,
+      "runId": "b413426d-6ebd-4fca-861a-36ed4520572c"
+    },
+    {
+      "assignment": 5,
+      "accepted": true,
+      "runId": "30a3bde9-e964-441e-b5df-7a468543caf2"
+    },
+    {
+      "assignment": 6,
+      "accepted": true,
+      "runId": "6ef277fc-ad70-4f16-aa04-24424d1323c5"
+    },
+    {
+      "assignment": 7,
+      "accepted": true,
+      "runId": "2cb5f2a7-2858-44bd-a85b-fdf7f222a66a"
+    },
+    {
+      "assignment": 8,
+      "accepted": true,
+      "runId": "945e9f31-5ddc-4d8d-b969-f7e056c030c8"
+    },
+    {
+      "assignment": 9,
+      "accepted": true,
+      "runId": "d00c9ef5-80fb-4ea8-a6a5-156b86c8ab98"
+    },
+    {
+      "assignment": 10,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 11,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 12,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 13,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 14,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 15,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 16,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 17,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 18,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    },
+    {
+      "assignment": 19,
+      "accepted": false,
+      "error": "PLANNING_BUSY"
+    }
+  ]
+}

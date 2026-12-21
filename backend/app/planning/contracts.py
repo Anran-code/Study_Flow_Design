@@ -1,0 +1,37 @@
+from typing import Literal
+from pydantic import Field, model_validator
+from ..contracts import DTO, Interval
+
+
+class Boundary(Interval):
+    source: Literal['OFFICIAL_DEADLINE', 'USER_LIMIT'] = 'USER_LIMIT'
+
+
+class Block(Interval):
+    taskId: str = Field(min_length=1, max_length=128)
+    personId: str = Field(min_length=1, max_length=128)
+    fixed: bool = False
+
+
+class PlanningRequest(DTO):
+    clientRequestId: str = Field(min_length=1, max_length=128)
+    operation: Literal['GENERATE', 'REPLAN'] = 'GENERATE'
+    basePlanRevisionId: str | None = None
+    planningBoundary: Boundary
+    keepTaskIds: list[str] = Field(default_factory=list, max_length=1000)
+    assistantEnabled: bool = False
+    intentText: str = Field(default='', max_length=2000)
+    preference: Literal['EARLY_FINISH', 'KEEP_CURRENT'] | None = None
+    # Explicit selection until the team reviews the comparison evidence.
+    algorithm: Literal['LIGHTWEIGHT', 'CP_SAT']
+    inputMode: Literal['AUTOMATIC', 'MANUAL'] = 'AUTOMATIC'
+    candidateBlocks: list[Block] = Field(default_factory=list, max_length=1000)
+
+    @model_validator(mode='after')
+    def coherent(self):
+        if self.inputMode == 'AUTOMATIC' and self.candidateBlocks:
+            raise ValueError('Automatic requests cannot supply candidate blocks')
+        for value in [self.planningBoundary, *self.candidateBlocks]:
+            if value.startAt.microsecond or value.endAt.microsecond:
+                raise ValueError('Times must use integer seconds')
+        return self

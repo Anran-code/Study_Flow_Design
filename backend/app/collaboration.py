@@ -154,6 +154,8 @@ def create_requirement(c, actor, wid, aid, body, rid):
         'INSERT INTO requirement(id,assignment_id,text,source,origin) VALUES(%s,%s,%s,%s,%s)',
         (rid, aid, body.text.strip(), body.source, body.origin),
     )
+    # An unconfirmed requirement blocks planning, including drafts already in flight.
+    _bump_input_version(c, aid)
     return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s', (rid,)).fetchone())
 
 
@@ -411,9 +413,8 @@ def set_task_state(c, actor, wid, aid, tid, body):
         'UPDATE task SET state=%s, reopen_reason=%s, updated_at=now() WHERE id=%s',
         (target, body.reason if current == 'DONE' else row['reopen_reason'], tid),
     )
-    # Reopening a finished task changes what a plan may still rely on.
-    if current == 'DONE' and target == 'IN_PROGRESS':
-        _bump_input_version(c, aid)
+    # Execution state determines which planned blocks must remain fixed.
+    _bump_input_version(c, aid)
     return _load_task(c, aid, tid)
 
 

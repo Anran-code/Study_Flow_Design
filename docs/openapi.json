@@ -2,10 +2,350 @@
   "openapi": "3.1.0",
   "info": {
     "title": "StudyFlow API",
-    "description": "Yong foundation, availability and confirmation; planning and collaboration integrate separately.",
-    "version": "0.1.0"
+    "description": "StudyFlow collaboration, availability, planning and plan confirmation.",
+    "version": "0.2.0"
   },
   "paths": {
+    "/api/workspaces/{wid}/assignments/{aid}/planning-runs": {
+      "post": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Create",
+        "operationId": "create_api_workspaces__wid__assignments__aid__planning_runs_post",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{wid}/assignments/{aid}/planning-runs/{rid}": {
+      "get": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_workspaces__wid__assignments__aid__planning_runs__rid__get",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{wid}/assignments/{aid}/planning-runs/{rid}/cancel": {
+      "post": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Cancel",
+        "operationId": "cancel_api_workspaces__wid__assignments__aid__planning_runs__rid__cancel_post",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{wid}/assignments/{aid}/plan-proposals": {
+      "get": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Listing",
+        "operationId": "listing_api_workspaces__wid__assignments__aid__plan_proposals_get",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{wid}/assignments/{aid}/plan-proposals/{pid}": {
+      "get": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Detail",
+        "operationId": "detail_api_workspaces__wid__assignments__aid__plan_proposals__pid__get",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{wid}/assignments/{aid}/plan-proposals/{pid}/withdraw": {
+      "post": {
+        "tags": [
+          "planning"
+        ],
+        "summary": "Withdraw",
+        "operationId": "withdraw_api_workspaces__wid__assignments__aid__plan_proposals__pid__withdraw_post",
+        "parameters": [
+          {
+            "name": "wid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Wid"
+            }
+          },
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Aid"
+            }
+          },
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "summary": "Live",
@@ -1623,6 +1963,76 @@
         ],
         "title": "AvailabilityUpdate"
       },
+      "Block": {
+        "properties": {
+          "startAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startat"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endat"
+          },
+          "taskId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Taskid"
+          },
+          "personId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Personid"
+          },
+          "fixed": {
+            "type": "boolean",
+            "title": "Fixed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startAt",
+          "endAt",
+          "taskId",
+          "personId"
+        ],
+        "title": "Block"
+      },
+      "Boundary": {
+        "properties": {
+          "startAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startat"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endat"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "OFFICIAL_DEADLINE",
+              "USER_LIMIT"
+            ],
+            "title": "Source",
+            "default": "USER_LIMIT"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startAt",
+          "endAt"
+        ],
+        "title": "Boundary"
+      },
       "Confirm": {
         "properties": {
           "proposalId": {
@@ -1778,6 +2188,106 @@
           "password"
         ],
         "title": "Login"
+      },
+      "PlanningRequest": {
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Clientrequestid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "GENERATE",
+              "REPLAN"
+            ],
+            "title": "Operation",
+            "default": "GENERATE"
+          },
+          "basePlanRevisionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseplanrevisionid"
+          },
+          "planningBoundary": {
+            "$ref": "#/components/schemas/Boundary"
+          },
+          "keepTaskIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Keeptaskids"
+          },
+          "assistantEnabled": {
+            "type": "boolean",
+            "title": "Assistantenabled",
+            "default": false
+          },
+          "intentText": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Intenttext",
+            "default": ""
+          },
+          "preference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "EARLY_FINISH",
+                  "KEEP_CURRENT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preference"
+          },
+          "algorithm": {
+            "type": "string",
+            "enum": [
+              "LIGHTWEIGHT",
+              "CP_SAT"
+            ],
+            "title": "Algorithm"
+          },
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "AUTOMATIC",
+              "MANUAL"
+            ],
+            "title": "Inputmode",
+            "default": "AUTOMATIC"
+          },
+          "candidateBlocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Candidateblocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clientRequestId",
+          "planningBoundary",
+          "algorithm"
+        ],
+        "title": "PlanningRequest"
       },
       "RequirementConfirm": {
         "properties": {

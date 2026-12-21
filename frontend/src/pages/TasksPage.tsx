@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api } from '../api/client'
 import { collaborationApi } from '../api/endpoints'
 import type { Requirement, Task, TaskState } from '../api/types'
+import { canManage, useAuth } from '../auth/AuthContext'
 import { formatDuration, formatShanghai } from '../lib/time'
 import { useCurrentWorkspace } from './NotConnected'
 
@@ -28,7 +29,9 @@ const NEXT_STATE: Record<TaskState, TaskState | null> = {
 }
 
 export function TasksPage() {
-  const { workspaceId } = useCurrentWorkspace()
+  const { workspaceId, role } = useCurrentWorkspace()
+  const { me } = useAuth()
+  const [editing, setEditing] = useState<string | null>(null)
   const assignmentId = `${workspaceId}-assignment`
   const [tasks, setTasks] = useState<Task[]>([])
   const [requirements, setRequirements] = useState<Requirement[]>([])
@@ -53,6 +56,26 @@ export function TasksPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  async function saveDuration(task: Task, hours: number) {
+    const durationSeconds = Math.round(hours * 3600)
+    if (durationSeconds < 1 || durationSeconds > 86400 || !Number.isFinite(durationSeconds)) {
+      setError('请输入 1 秒到 24 小时之间的工时。')
+      return
+    }
+    setBusy(true)
+    try {
+      if (durationSeconds !== task.durationSeconds) {
+        await api.patch(collaborationApi.task(workspaceId, assignmentId, task.id), { durationSeconds })
+        await load()
+      }
+      setEditing(null)
+    } catch (err) {
+      setError(describe(err))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function advance(task: Task) {
     const next = NEXT_STATE[task.state]
@@ -125,7 +148,26 @@ export function TasksPage() {
                 <tr key={t.id}>
                   <td>{t.title ?? <code>{t.id}</code>}</td>
                   <td>{t.personId}</td>
-                  <td>{formatDuration(t.durationSeconds)}</td>
+                  <td>
+                    {editing === t.id ? (
+                      <form className="duration-edit" onSubmit={(e) => {
+                        e.preventDefault()
+                        void saveDuration(t, Number(new FormData(e.currentTarget).get('hours')))
+                      }}>
+                        <input name="hours" aria-label="新工时（小时）" type="number" step="any" required
+                          min="0" max="24" defaultValue={t.durationSeconds / 3600} /> 小时
+                        <button disabled={busy}>保存工时</button>
+                        <button type="button" disabled={busy} onClick={() => setEditing(null)}>取消</button>
+                      </form>
+                    ) : (
+                      <>
+                        {formatDuration(t.durationSeconds)}
+                        {t.state === 'TODO' && (canManage(role) || t.personId === me?.personId) && (
+                          <button className="link" disabled={busy || editing !== null} onClick={() => setEditing(t.id)}>修改工时</button>
+                        )}
+                      </>
+                    )}
+                  </td>
                   <td>{formatShanghai(t.deadline)}</td>
                   <td>{t.predecessors.length === 0 ? '—' : t.predecessors.join(', ')}</td>
                   <td>
@@ -136,7 +178,7 @@ export function TasksPage() {
                   </td>
                   <td>
                     {NEXT_STATE[t.state] && (
-                      <button onClick={() => advance(t)} disabled={busy}>
+                      <button onClick={() => advance(t)} disabled={busy || editing === t.id}>
                         推进到 {STATE_LABEL[NEXT_STATE[t.state]!]}
                       </button>
                     )}

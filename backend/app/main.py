@@ -11,7 +11,7 @@ from . import availability,plans,collaboration as co
 from .collaboration_contracts import (AssignmentUpdate,RequirementCreate,RequirementUpdate,RequirementConfirm,
     TaskCreate,TaskUpdate,TaskStateChange,TaskBlock,EvidenceCreate,EvidenceVerify)
 
-app=FastAPI(title='StudyFlow API',version='0.1.0',description='Yong foundation, availability and confirmation; planning and collaboration integrate separately.')
+app=FastAPI(title='StudyFlow API',version='0.2.0',description='StudyFlow collaboration, availability, planning and plan confirmation.')
 
 @app.middleware('http')
 async def request_id(request,call_next):
@@ -28,10 +28,15 @@ async def request_error(request,exc):return error(request,'INVALID_REQUEST',422,
 @app.exception_handler(psycopg.Error)
 async def db_error(request,exc):
     if isinstance(exc,psycopg.errors.ExclusionViolation):return error(request,'SCHEDULE_CONFLICT',409)
+    if '/planning-runs' in request.url.path or '/plan-proposals' in request.url.path:
+        return error(request,'PLANNING_RETRYABLE',503)
     return error(request,'CONFIRMATION_RETRYABLE',503)
 
 def actor(request:Request):
     with transaction() as c:return session_actor(c,request.cookies.get('studyflow_session'),request.headers.get('X-CSRF-Token'),request.method not in ('GET','HEAD','OPTIONS'))
+
+from .planning.routes import router as planning_router
+app.include_router(planning_router(actor))
 
 @app.get('/health/live')
 def live():return {'status':'ok'}

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api/client'
-import { plansApi } from '../api/endpoints'
-import type { ConfirmBody, ConfirmReceipt, PlanDetail, PlansResponse } from '../api/types'
+import { collaborationApi, plansApi } from '../api/endpoints'
+import type { ConfirmBody, ConfirmReceipt, Interval, PlanDetail, PlansResponse, Task } from '../api/types'
 import { formatShanghai } from '../lib/time'
+import { Reschedule } from './Reschedule'
+import { DraftBlocks, type Block, type PlanDiff } from './DraftBlocks'
+import { violationLabel } from '../lib/planning'
 
 /**
  * 排程与计划确认 (D-02).
@@ -13,18 +16,21 @@ import { formatShanghai } from '../lib/time'
  *   PROPOSAL_NOT_CONFIRMABLE / ALREADY_APPLIED / IDEMPOTENCY_KEY_REUSED /
  *   FORBIDDEN / CONFIRMATION_RETRYABLE / network-unknown
  *
- * Response-loss recovery: the Idempotency-Key and request body are kept in a
- * ref. "核实原请求" replays the SAME key and SAME body, so a retry can only ever
- * return the original receipt. It never generates a fresh key.
+ * A failure with an unsettled outcome retains the original key and body.
+ * Only explicit confirmation starts a new request.
  */
 
-export interface ProposalView {
+interface ProposalView {
   proposalId: string
   basisToken: string
   basePlanRevisionId: string | null
   status: 'PENDING' | 'APPLIED' | 'STALE' | 'WITHDRAWN'
-  /** Optional human-readable summary supplied by the planning module. */
-  summary?: string
+  staleReasons?: string[]
+  confirmBy: string | null
+  planningBoundary: Interval
+  runId: string | null
+  blocks: Block[]
+  diff: PlanDiff | null
 }
 
 interface PendingConfirmation {
@@ -50,92 +56,118 @@ interface Failure {
   detail: string
   nextStep: string
   violations?: string[]
+  retry?: PendingConfirmation
+}
+
+const staleReasons: Record<string, string> = {
+  INPUT_CHANGED: '作业要求或任务已变更',
+  PLAN_CHANGED: '正式计划已更新',
+  AVAILABILITY_CHANGED: '成员可用时间已更新',
+  START_TIME_PASSED: '任务开始时间已过，请重新排程',
 }
 
 export function PlanPage({
   workspaceId,
   assignmentId,
-  proposals,
   canConfirm,
 }: {
   workspaceId: string
   assignmentId: string
-  proposals: ProposalView[]
   canConfirm: boolean
 }) {
   const [plans, setPlans] = useState<PlansResponse | null>(null)
+  const [proposals, setProposals] = useState<ProposalView[]>([])
+  const [titles, setTitles] = useState(new Map<string, string>())
+  const [deadline, setDeadline] = useState<string>('')
+  const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [detail, setDetail] = useState<PlanDetail | null>(null)
   const [receipt, setReceipt] = useState<ConfirmReceipt | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState(false)
-  const pending = useRef<PendingConfirmation | null>(null)
+  const latestRead = useRef(0)
+  const pending = proposals.filter((p) => p.status === 'PENDING')
+  const stale = proposals.filter((p) => p.status === 'STALE')
 
-  const load = useCallback(async () => {
+  const activeProposal = plans?.revisions.find((r) => r.id === plans.currentRevisionId)?.proposal_id
+  const previous = proposals.find((p) => p.proposalId === activeProposal) ?? stale[0] ?? pending[0]
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    // A completed run and a manual refresh can finish in the opposite order.
+    const read = ++latestRead.current
+    setLoading(true)
     try {
-      const result = await api.get<PlansResponse>(plansApi.list(workspaceId, assignmentId))
+      const [result, drafts, tasks] = await Promise.all([
+        api.get<PlansResponse>(plansApi.list(workspaceId, assignmentId), { signal }),
+        api.get<{ proposals: ProposalView[] }>(plansApi.proposals(workspaceId, assignmentId), { signal }),
+        api.get<{ tasks: Task[] }>(collaborationApi.tasks(workspaceId, assignmentId), { signal }),
+      ])
+      const current = result.currentRevisionId
+        ? await api.get<PlanDetail>(plansApi.detail(workspaceId, assignmentId, result.currentRevisionId), { signal })
+        : null
+      if (signal?.aborted || read !== latestRead.current) return
       setPlans(result)
-      if (result.currentRevisionId) {
-        setDetail(await api.get<PlanDetail>(plansApi.detail(workspaceId, assignmentId, result.currentRevisionId)))
-      } else {
-        setDetail(null)
-      }
-    } catch (err) {
-      setFailure(toFailure(err))
+      setDetail(current)
+      setProposals(drafts.proposals)
+      const lastDeadline = Math.max(...tasks.tasks.map((t) => Date.parse(t.deadline)))
+      setDeadline(Number.isFinite(lastDeadline) ? new Date(lastDeadline).toISOString() : '')
+      setTitles(new Map(tasks.tasks.map((t) => [t.id, t.title || t.id])))
+      setLoadFailed(false)
+      return result
+    } catch {
+      if (!signal?.aborted && read === latestRead.current) setLoadFailed(true)
+    } finally {
+      if (!signal?.aborted && read === latestRead.current) setLoading(false)
     }
   }, [workspaceId, assignmentId])
 
   useEffect(() => {
-    void load()
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => controller.abort()
   }, [load])
 
-  async function send(key: string, body: ConfirmBody) {
-    return api.post<ConfirmReceipt>(plansApi.confirm(workspaceId, assignmentId), body, {
-      headers: { 'Idempotency-Key': key },
+  // Refresh once when the next draft expires. The server decides whether it is stale.
+  useEffect(() => {
+    const now = Date.now()
+    const next = Math.min(...proposals
+      .filter((p) => p.status === 'PENDING' && p.confirmBy)
+      .map((p) => Date.parse(p.confirmBy!))
+      .filter((time) => time >= now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => void load(), Math.min(next - now + 100, 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [proposals, load])
+
+  async function refresh() {
+    const result = await load()
+    // Another draft may have become current. Match the exact proposal in history.
+    const proposalId = failure?.retry?.body.proposalId
+    if (!proposalId) return
+    const revision = result?.revisions.find((r) => r.proposal_id === proposalId)
+    if (!revision) return
+    setFailure(null)
+    setReceipt({
+      revisionId: revision.id, revisionNumber: revision.number, confirmedBy: revision.confirmed_by,
+      confirmedAt: revision.confirmed_at, changeSummary: revision.summary,
     })
   }
 
-  async function onConfirm(proposal: ProposalView) {
-    setFailure(null)
+  async function submit(request: PendingConfirmation) {
+    setBusy(true)
     setReceipt(null)
-    setBusy(true)
-    const body: ConfirmBody = {
-      proposalId: proposal.proposalId,
-      expectedBasisToken: proposal.basisToken,
-      expectedBasePlanRevisionId: proposal.basePlanRevisionId,
-    }
-    const key = crypto.randomUUID()
-    pending.current = { key, body }
     try {
-      const result = await send(key, body)
+      const result = await api.post<ConfirmReceipt>(plansApi.confirm(workspaceId, assignmentId), request.body, {
+        headers: { 'Idempotency-Key': request.key },
+      })
       setReceipt(result)
-      pending.current = null
-      await load()
-    } catch (err) {
-      const f = toFailure(err)
-      setFailure(f)
-      // Keep the original intent whenever the outcome is not settled:
-      //  - UNKNOWN_OUTCOME: no response at all
-      //  - RETRYABLE (503): the transaction may have committed before the error
-      //    surfaced, so "retry" must replay the SAME key, never mint a new one.
-      const settleable = f.kind !== 'UNKNOWN_OUTCOME' && f.kind !== 'RETRYABLE'
-      if (settleable) pending.current = null
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onReplay() {
-    const saved = pending.current
-    if (!saved) return
-    setBusy(true)
-    try {
-      const result = await send(saved.key, saved.body)
-      setReceipt(result)
-      pending.current = null
       setFailure(null)
       await load()
     } catch (err) {
-      setFailure(toFailure(err))
+      const f = toFailure(err)
+      if (f.kind === 'UNKNOWN_OUTCOME' || f.kind === 'RETRYABLE') f.retry = request
+      setFailure(f)
+      if (f.kind === 'STALE' || f.kind === 'ALREADY_APPLIED' || f.kind === 'NOT_CONFIRMABLE') await load()
     } finally {
       setBusy(false)
     }
@@ -147,10 +179,15 @@ export function PlanPage({
         <div>
           <h1>排程与计划确认</h1>
           <p className="muted">
-            草案不会占用正式时间。只有当前管理者或本人确认后，才会生成正式版本。
+            草案尚未生效。请核对任务、负责人和时间，管理者确认后才会占用正式时段。
           </p>
         </div>
+        <button onClick={refresh} disabled={loading || busy}>
+          {loading ? '加载中…' : '刷新草案与计划'}
+        </button>
       </header>
+
+      {loadFailed && <div className="alert alert-error">暂时无法更新草案和计划，请刷新后再确认。</div>}
 
       {!canConfirm && (
         <div className="alert alert-warn">
@@ -161,54 +198,76 @@ export function PlanPage({
       {failure && (
         <FailurePanel
           failure={failure}
-          canReplay={pending.current !== null}
-          busy={busy}
-          onReplay={onReplay}
-          onDismiss={() => {
-            setFailure(null)
-            pending.current = null
-          }}
-          onRefresh={load}
+          busy={busy || loading}
+          onReplay={submit}
+          onDismiss={() => setFailure(null)}
+          onRefresh={refresh}
         />
       )}
 
       {receipt && (
         <div className="alert alert-ok">
           已确认：正式版本 v{receipt.revisionNumber}，确认人 {receipt.confirmedBy}，时间{' '}
-          {formatShanghai(receipt.confirmedAt)}。页面已刷新为当前版本。
+          {formatShanghai(receipt.confirmedAt)}。
         </div>
+      )}
+
+      {canConfirm && plans && (
+        <Reschedule
+          key={plans.currentRevisionId ?? 'initial'}
+          url={plansApi.runs(workspaceId, assignmentId)}
+          revisionId={plans.currentRevisionId}
+          boundary={previous?.planningBoundary}
+          deadline={deadline}
+          disabled={busy || loading || loadFailed || !!failure?.retry}
+          onReady={load}
+        />
       )}
 
       <section className="card">
         <h2>待确认草案</h2>
-        {proposals.length === 0 ? (
-          <p className="muted">
-            暂无草案。草案由排程模块（李一芃）生成；当前种子数据中的草案是集成夹具，不是算法输出。
-          </p>
+        {loading || loadFailed ? (
+          <p className="muted">{loading ? '正在读取草案…' : '未能获取最新草案。'}</p>
+        ) : pending.length === 0 ? (
+          <p className="muted">{stale.length ? '旧草案已过期，请根据最新信息重新排程。' : '暂无待确认草案。排程完成后可刷新查看。'}</p>
         ) : (
           <table className="table">
             <thead>
               <tr>
                 <th>草案</th>
                 <th>状态</th>
-                <th>说明</th>
+                <th>任务安排（北京时间）</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {proposals.map((p) => (
+              {pending.map((p) => (
                 <tr key={p.proposalId}>
                   <td>
-                    <code>{p.proposalId}</code>
+                    <strong>{p.runId ? (p.basePlanRevisionId ? '重排草案' : '排程草案') : '演示样例'}</strong>
+                    <div className="muted">{p.runId ? p.proposalId.slice(0, 8) : '非算法生成'}</div>
+                    {p.basePlanRevisionId && p.diff && (
+                      <div>调整 {p.diff.movedTaskCount} · 新增 {p.diff.changes.length - p.diff.movedTaskCount} · 移除 {p.diff.removed?.length ?? 0}</div>
+                    )}
                   </td>
                   <td>
                     <ProposalStatus status={p.status} />
+                    {p.confirmBy && <div className="muted">请在 {formatShanghai(p.confirmBy, true, true)} 前确认</div>}
                   </td>
-                  <td className="muted">{p.summary ?? '—'}</td>
+                  <td>
+                    <DraftBlocks blocks={p.blocks} diff={p.basePlanRevisionId ? p.diff : null} titles={titles} />
+                  </td>
                   <td>
                     <button
-                      disabled={busy || !canConfirm || p.status !== 'PENDING'}
-                      onClick={() => onConfirm(p)}
+                      disabled={busy || !canConfirm || !!failure?.retry}
+                      onClick={() => submit({
+                        key: crypto.randomUUID(),
+                        body: {
+                          proposalId: p.proposalId,
+                          expectedBasisToken: p.basisToken,
+                          expectedBasePlanRevisionId: p.basePlanRevisionId,
+                        },
+                      })}
                     >
                       确认
                     </button>
@@ -220,9 +279,34 @@ export function PlanPage({
         )}
       </section>
 
+      {plans && stale.length > 0 && (
+        <section className="card expired-drafts">
+          <h2>过期草案（{stale.length}）</h2>
+          <p className="muted">以下草案不能确认。重新排程只生成新草案，正式计划在人工确认前保持不变。</p>
+          <div className="expired-list">
+            {stale.map((p) => (
+              <details key={p.proposalId}>
+                <summary>
+                  <ProposalStatus status={p.status} /> {p.runId ? p.proposalId.slice(0, 8) : '演示样例'} ·{' '}
+                  {p.staleReasons?.map((code) => staleReasons[code]).filter(Boolean).join('、') || '排程依据已变化'}
+                </summary>
+                {p.blocks.map((b) => (
+                  <div key={b.taskId}>
+                    {titles.get(b.taskId) ?? b.taskId} · {b.personId} · {formatShanghai(b.startAt)} – {formatShanghai(b.endAt)}
+                  </div>
+                ))}
+              </details>
+            ))}
+          </div>
+          {!canConfirm && <p>请联系小组管理者重新排程。</p>}
+        </section>
+      )}
+
       <section className="card">
         <h2>当前正式计划</h2>
-        {!detail ? (
+        {!plans && (loading || loadFailed) ? (
+          <p className="muted">{loading ? '正在读取当前版本…' : '未能获取当前版本。'}</p>
+        ) : !detail ? (
           <p className="muted">尚未生成正式计划。</p>
         ) : (
           <>
@@ -242,11 +326,11 @@ export function PlanPage({
                 {detail.blocks.map((b) => (
                   <tr key={b.id}>
                     <td>
-                      <code>{b.task_id}</code>
+                    {titles.get(b.task_id) ?? b.task_id}
                     </td>
                     <td>{b.person_id}</td>
                     <td>
-                      {formatShanghai(b.start_at)} – {formatShanghai(b.end_at, false)}
+                      {formatShanghai(b.start_at, true, true)} – {formatShanghai(b.end_at, true, true)}
                     </td>
                   </tr>
                 ))}
@@ -258,7 +342,9 @@ export function PlanPage({
 
       <section className="card">
         <h2>历史版本</h2>
-        {!plans || plans.revisions.length === 0 ? (
+        {!plans ? (
+          <p className="muted">{loading ? '正在读取历史版本…' : '未能获取历史版本。'}</p>
+        ) : plans.revisions.length === 0 ? (
           <p className="muted">暂无历史。</p>
         ) : (
           <ul className="history">
@@ -288,21 +374,20 @@ function ProposalStatus({ status }: { status: ProposalView['status'] }) {
 
 function FailurePanel({
   failure,
-  canReplay,
   busy,
   onReplay,
   onDismiss,
   onRefresh,
 }: {
   failure: Failure
-  canReplay: boolean
   busy: boolean
-  onReplay: () => void
+  onReplay: (request: PendingConfirmation) => void
   onDismiss: () => void
   onRefresh: () => void
 }) {
+  const retry = failure.retry
   return (
-    <div className="alert alert-error failure">
+    <div className="alert alert-error failure" role="alert">
       <strong>{failure.title}</strong>
       <p>{failure.detail}</p>
       {failure.violations && failure.violations.length > 0 && (
@@ -317,36 +402,16 @@ function FailurePanel({
         {failure.nextStep}
       </p>
       <div className="actions">
-        {(failure.kind === 'UNKNOWN_OUTCOME' || failure.kind === 'RETRYABLE') && canReplay && (
-          <button className="primary" onClick={onReplay} disabled={busy}>
+        {retry && (
+          <button className="primary" onClick={() => onReplay(retry)} disabled={busy}>
             {busy ? '核实中…' : '用原请求核实是否已生效'}
           </button>
         )}
-        {(failure.kind === 'UNKNOWN_OUTCOME' || failure.kind === 'RETRYABLE') && !canReplay && (
-          <button onClick={onRefresh}>刷新当前版本</button>
-        )}
-        <button onClick={onDismiss}>关闭</button>
+        {retry && <button onClick={onRefresh} disabled={busy}>刷新当前版本</button>}
+        <button onClick={onDismiss} disabled={busy}>关闭</button>
       </div>
     </div>
   )
-}
-
-function violationLabel(code: string): string {
-  const map: Record<string, string> = {
-    OUTSIDE_AVAILABILITY: '超出负责人已确认的可用时段',
-    CANDIDATE_OVERLAP: '同一负责人存在时间重叠',
-    DEPENDENCY_ORDER: '后继任务早于前置任务结束',
-    DURATION_OR_DEADLINE: '工时与预计不符，或超过截止时间',
-    WRONG_ASSIGNEE: '负责人与任务不一致',
-    MISSING_TASKS: '草案遗漏了任务',
-    UNKNOWN_OR_DUPLICATE_TASK: '任务重复或不属于本作业',
-    FIXED_BLOCK_CHANGED: '已进行/已完成的任务被移动',
-    INCOMPLETE_BASIS: '草案依据缺少参与成员的可用时间版本',
-    PAST_OR_OUTSIDE_BOUNDARY: '时间已过去或超出规划边界',
-    INVALID_TIME: '时间格式或区间无效',
-    INVALID_DEPENDENCY: '依赖任务不存在',
-  }
-  return map[code] ?? code
 }
 
 function toFailure(err: unknown): Failure {
@@ -358,12 +423,12 @@ function toFailure(err: unknown): Failure {
       nextStep: '刷新页面后重试。',
     }
   }
-  if (err.isAmbiguous) {
+  if (err.isAmbiguous || err.status === 503 || err.code === 'CONFIRMATION_RETRYABLE') {
     return {
-      kind: 'UNKNOWN_OUTCOME',
-      title: '请求没有收到响应，结果未知',
-      detail: '网络中断或服务无响应。确认可能已经生效，也可能没有，页面不会替你猜测。',
-      nextStep: '用原请求键核实：相同键重放只会返回原回执，不会生成第二个版本。',
+      kind: err.isAmbiguous ? 'UNKNOWN_OUTCOME' : 'RETRYABLE',
+      title: err.isAmbiguous ? '请求没有收到响应，结果未知' : '服务暂时不可用，结果待核实',
+      detail: '确认可能已经生效。用原请求再次核实，不会重复生成正式版本。',
+      nextStep: '也可以刷新当前版本查看记录。关闭提示会放弃本次核实，不会撤销已经生效的计划。',
     }
   }
   switch (err.code) {
@@ -371,7 +436,7 @@ function toFailure(err: unknown): Failure {
       return {
         kind: 'STALE',
         title: '草案已过期',
-        detail: '作业输入或可用时间在草案生成后发生了变化，旧草案不能再确认。',
+        detail: '作业输入、正式计划或可用时间已变化，旧草案不能再确认。',
         nextStep: '重新生成草案后再确认。已有正式计划保持不变。',
       }
     case 'SCHEDULE_CONFLICT':
@@ -383,11 +448,19 @@ function toFailure(err: unknown): Failure {
       }
     case 'CONSTRAINT_VIOLATION': {
       const details = err.details as { violations?: string[] } | undefined
+      if (details?.violations?.includes('PAST_OR_OUTSIDE_BOUNDARY')) {
+        return {
+          kind: 'STALE',
+          title: '草案已过期',
+          detail: '任务开始时间已过或超出规划范围，无法确认。',
+          nextStep: '请检查时间范围并重新生成草案。已有正式计划保持不变。',
+        }
+      }
       return {
         kind: 'VIOLATION',
         title: '草案违反硬约束',
         detail: '草案通过了接口校验，但服务端复核时发现违规项。',
-        nextStep: '根据下列违规项修正候选后重新生成草案。',
+        nextStep: '请按提示补充或修正排程信息，再重新生成草案。',
         violations: details?.violations ?? [],
       }
     }
@@ -397,7 +470,7 @@ function toFailure(err: unknown): Failure {
         kind: 'ALREADY_APPLIED',
         title: '该草案已经生效',
         detail: `草案此前已确认过${details?.revisionId ? `（版本 ${details.revisionId}）` : ''}，不会重复生效。`,
-        nextStep: '刷新查看当前版本；如需变更请生成新草案。',
+        nextStep: '请查看当前版本。如需变更，请生成新草案。',
       }
     }
     case 'IDEMPOTENCY_KEY_REUSED':
@@ -420,17 +493,6 @@ function toFailure(err: unknown): Failure {
         title: '没有确认权限',
         detail: '只有当前小组管理者或本人可以确认正式计划。',
         nextStep: '请管理员确认，或联系组长调整你的角色。',
-      }
-    case 'CONFIRMATION_RETRYABLE':
-      // A 503 can be returned after the transaction committed but before the
-      // response reached us (UC-08 contract), so this is NOT a settled failure.
-      // Claiming "本次没有生效" would be wrong and would hide the recovery path.
-      return {
-        kind: 'RETRYABLE',
-        title: '服务暂时不可用，结果待核实',
-        detail:
-          '数据库事务未能正常完成，但服务端可能已经提交。系统不会替你判断是否生效。',
-        nextStep: '用原请求键核实：相同键重放只会返回原回执，不会生成第二个版本。',
       }
     default:
       return {

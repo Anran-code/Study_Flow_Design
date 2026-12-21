@@ -14,12 +14,17 @@ export function parseInstant(value: string): Date {
 }
 
 /** Format as Asia/Shanghai wall time, independent of the browser's local zone. */
-export function formatShanghai(value: string, withDate = true): string {
+export function formatShanghai(value: string, withDate = true, withSeconds = false): string {
   const d = new Date(new Date(value).getTime() + SHANGHAI_OFFSET_MS)
   const pad = (n: number) => String(n).padStart(2, '0')
-  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` + (withSeconds ? `:${pad(d.getUTCSeconds())}` : '')
   if (!withDate) return time
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time}`
+}
+
+/** A datetime-local input has no zone. Preserve wall-clock seconds when editing. */
+export function toShanghaiInput(value: string): string {
+  return new Date(parseInstant(value).getTime() + SHANGHAI_OFFSET_MS).toISOString().slice(0, 19)
 }
 
 /** YYYY-MM-DD in Asia/Shanghai. */

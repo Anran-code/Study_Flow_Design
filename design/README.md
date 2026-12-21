@@ -2,7 +2,7 @@
 
 # design/ 设计交付索引
 
-> **Part III 实现索引（2026-12-20）**　[三种架构视图、领域关系与 UC-08 时序](models/PartIII_原型架构.md) · [性能实验与原始数据](../evidence/performance/后端性能实验报告.md)。下方九项为 Part II 历史交付。
+> **Part III 实现索引（2026-12-22）**　[三种架构视图、领域关系与 UC-08 时序](models/PartIII_原型架构.md) · [性能实验与原始数据](../evidence/performance/2bf08d9/README.md)。下方九项为 Part II 历史交付。
 
 Assignment 2 / Part II · 更新于 2026-11-13。需求基线为 [Part I SRS](../references/part1/第24组_StudyFlow_SRS.md)；未变更内容沿用基线。
 

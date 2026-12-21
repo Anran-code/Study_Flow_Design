@@ -1,16 +1,18 @@
 # StudyFlow — Part III 设计细化与实现
 
-**2026-12-17 联调进度**　管理者可以在计划页首次排程、重新排程、比较变化并恢复中断的请求。可选用 DeepSeek 解析偏好，默认关闭。独立 Worker 生成的草案需要人工确认才会生效。请参阅[实现交接及本地联调](docs/李一芃_实现交接.md)、[联调记录](evidence/agent/联调记录.md)和[算法验证报告](evidence/scheduling/验证报告.md)。
+**2026-12-22 合并验收**　[九项交付索引](deliverables/README.md) · [功能联调](evidence/integration/2bf08d9/README.md) · [性能复测](evidence/performance/2bf08d9/README.md)
+
+管理者可以在计划页首次排程、重新排程、比较变化并恢复中断的请求。可选用 DeepSeek 解析偏好，默认关闭。独立 Worker 生成的草案需要人工确认才会生效。请参阅[实现交接及本地联调](docs/李一芃_实现交接.md)、[联调记录](evidence/agent/联调记录.md)和[算法验证报告](evidence/scheduling/验证报告.md)。
 
 第 24 组｜组长：雍致鸣（2452016）｜成员：董泽福（2451201）、李一芃（2454326）
 
 StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、成员可用时间、排程草案、人工确认的正式计划和交付证据连接起来。本阶段将已有需求与设计做成可运行原型，通过实验判断关键设计是否成立。
 
-运行方式见[后端 README](backend/README.md)与[前端 README](frontend/README.md)。协作模块的原始交接见[董泽福实现交接](docs/董泽福_实现交接.md)。真实模型、受限资源性能与真实用户实验仍待团队完成。
+运行方式见[后端 README](backend/README.md)与[前端 README](frontend/README.md)。协作模块的原始交接见[董泽福实现交接](docs/董泽福_实现交接.md)。已完成两项小样本用户实验。真实模型仅验证单次接通，模型质量和受限资源容量待测。
 
 ## 从这里开始
 
-**2026-12-04教师反馈已纳入**：[落实方案](docs/教师反馈落实方案.md)补内部流程、模型/Worker边界与成本恢复规则，优先探索轻量排程和减少重复工作；新增算法/性能/用户实验尚待验证。
+**2026-12-04教师反馈已纳入**：[落实方案](docs/教师反馈落实方案.md)补内部流程、模型/Worker边界与成本恢复规则，优先探索轻量排程和减少重复工作；实验结论和局限见[交付索引](deliverables/README.md)。
 
 1. 阅读 [项目分工](项目分工.md)，找到本人工作包、交接和验收条件。
 2. 阅读 [进度与迁移说明](进度与迁移说明.md)，了解已完成的设计和未验证的假设。
@@ -26,8 +28,8 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 | [references/assignment/](references/assignment/) | Assignment 1、2、3 正式要求 |
 | [references/repository-differences/](references/repository-differences/README.md) | 旧仓库正文与整合包不同的 14 个文件，供追溯 |
 | [docs/](docs/) | 本阶段实施、依赖、验证、提交和开发记录 |
-| backend/、frontend/、tests/、infra/、scripts/ | 后端与前端已实现；排程与 AI 模块待李一芃接入 |
-| evidence/、presentation/、deliverables/ | 待产生的实验原始证据、本次演示资料、最终提交物 |
+| backend/、frontend/、tests/、infra/、scripts/ | 前后端、排程及可选偏好解析已接入 |
+| evidence/、presentation/、deliverables/ | 实验记录、演示初稿与提交核对材料 |
 
 ## 作业与时间
 
@@ -38,4 +40,4 @@ StudyFlow 面向高校课程小组作业，把要求条目、任务及依赖、�
 - 开讲前上传幻灯片和演示视频；最终材料于 **2027-01-01 19:00（北京时间）** 提交 Canvas。
 - 本阶段需实际使用 AI coding；产品中的可选 AI 功能与开发时使用 AI 是两个不同概念。Harness engineering 是选做项。
 
-九项交付与负责人见 [提交与答辩清单](docs/提交与答辩清单.md)。项目仓库：[Anran-code/Study_Flow_Design](https://github.com/Anran-code/Study_Flow_Design)（公开仓库，默认分支 main）。后端启动与测试步骤见[运行说明](backend/README.md)，前端与排程模块仍待接入。旧项目目录和 Git 历史保留，本目录单独建立 Git 历史；账号密钥不入库。
+九项交付与负责人见 [提交与答辩清单](docs/提交与答辩清单.md)。项目仓库：[Anran-code/Study_Flow_Design](https://github.com/Anran-code/Study_Flow_Design)（公开仓库，默认分支 main）。后端启动与测试步骤见[运行说明](backend/README.md)，规划进程启动见[规划交接](docs/李一芃_实现交接.md)。旧项目目录和 Git 历史保留，本目录单独建立 Git 历史；账号密钥不入库。

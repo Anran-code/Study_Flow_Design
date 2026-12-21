@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from '../api/client'
 import { availabilityApi } from '../api/endpoints'
 import type {
@@ -19,7 +19,14 @@ import { addDays, dateRange, formatShanghai, shanghaiInstant, todayShanghai } fr
  *
  * Writing always goes through preview -> explicit confirmation -> PUT with the
  * version returned by preview. The server rejects a stale expectedVersion, so a
- * second tab cannot silently overwrite this one.
+ * second tab cannot silently overwrite this one. After a 409 the preview is
+ * invalidated (a new preview is required) instead of being replayed with the
+ * newer version.
+ *
+ * Single-day edits remember the version they started from. A focus refresh may
+ * fetch newer data, but the form keeps its input and stays on the old version
+ * until the user explicitly compares it with the fresh data; only then can it
+ * submit with the current version.
  */
 
 type DayState = 'UNKNOWN' | 'FREE' | 'NO_TIME'
@@ -63,17 +70,39 @@ export function AvailabilityPage() {
     return addDays(today, -dow)
   })
 
+  // Only the newest read may update the page. A slow failing focus refresh must
+  // not overwrite a newer success (or the other way round) and make the error
+  // banner lie about data that is already fresh.
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoadError(null)
     try {
-      setAvailability(await api.get<Availability>(availabilityApi.mine))
+      const result = await api.get<Availability>(availabilityApi.mine)
+      if (seq === loadSeq.current) setAvailability(result)
     } catch (err) {
-      setLoadError(err instanceof ApiError ? `加载失败（${err.code}）` : '加载失败')
+      if (seq !== loadSeq.current) return
+      setLoadError(err instanceof ApiError ? `无法读取可用时间（${err.code}）` : '无法读取可用时间')
     }
   }, [])
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  // Re-read the version whenever the page regains focus.
+  //
+  // The operator clears an account between rounds with a script that bumps the
+  // calendar version. If this tab still holds the old version, the participant's
+  // next save is rejected with AVAILABILITY_VERSION_CONFLICT and their work is
+  // lost. Refreshing on focus keeps the version current without touching the
+  // grid selections the participant has already made.
+  useEffect(() => {
+    const onFocus = () => {
+      void load()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [load])
 
   const weekDays = useMemo(() => dateRange(weekStart, addDays(weekStart, 6)), [weekStart])
@@ -90,8 +119,30 @@ export function AvailabilityPage() {
     }
   }, [cells])
 
-  if (loadError) return <div className="alert alert-error">{loadError}</div>
-  if (!availability) return <div className="muted">加载中…</div>
+  if (!availability) {
+    return (
+      <div className="page">
+        <header className="page-header">
+          <div>
+            <h1>我的可用时间</h1>
+          </div>
+        </header>
+        {loadError ? (
+          <div className="alert alert-error" role="alert">
+            <strong>加载失败。</strong>
+            {loadError}。
+            <div className="actions">
+              <button type="button" onClick={() => void load()}>
+                重试
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="muted">加载中…</div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="page">
@@ -104,6 +155,18 @@ export function AvailabilityPage() {
         </div>
         <div className="version-badge">版本 v{availability.availabilityVersion}</div>
       </header>
+
+      {loadError && (
+        <div className="alert alert-error" role="alert">
+          <strong>刷新失败。</strong>
+          {loadError}。当前仍显示上次成功获取的数据（版本 v{availability.availabilityVersion}），你未保存的输入仍保留。
+          <div className="actions">
+            <button type="button" onClick={() => void load()}>
+              重试刷新
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="legend">
         <span className="chip chip-free">已确认有空 {counts.free} 天</span>
@@ -171,10 +234,33 @@ function EditWeekPanel({
   onSaved: () => Promise<void>
 }) {
   const [selected, setSelected] = useState<Record<string, Set<number>>>({})
-  const [preview, setPreview] = useState<AvailabilityPreviewResult | null>(null)
+  // A preview belongs to the week it was requested for.  Storing the week with
+  // the preview makes it invalid in the same render in which weekDays changes
+  // (an effect alone would leave one frame where the old confirm button is
+  // still live).  The sequence/ref pair also discards a late preview response.
+  const weekKey = weekDays[0]
+  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
+  const preview = previewState?.week === weekKey ? previewState.result : null
+  const previewSeq = useRef(0)
+  const currentWeek = useRef(weekKey)
+  currentWeek.current = weekKey
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+
+  function setPreview(result: AvailabilityPreviewResult | null) {
+    setPreviewState(result ? { week: weekKey, result } : null)
+  }
+
+  useEffect(() => {
+    // A new week invalidates the old preview, any in-flight preview request
+    // and the busy state that old request may have left behind.
+    previewSeq.current += 1
+    setPreviewState(null)
+    setError(null)
+    setSavedMessage(null)
+    setBusy(false)
+  }, [weekKey])
 
   function toggle(dateKey: string, hour: number) {
     setPreview(null)
@@ -220,32 +306,48 @@ function EditWeekPanel({
       setError('请先点选至少一个时间段')
       return
     }
+    const seq = ++previewSeq.current
+    const forWeek = weekKey
     setBusy(true)
     try {
       const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
         mode: 'REPEAT',
         // A full week is the source; the backend expands it onto the target range.
         sourceRange: {
-          startAt: shanghaiInstant(weekDays[0], '00:00'),
-          endAt: shanghaiInstant(addDays(weekDays[0], 7), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         targetRange: {
-          startAt: shanghaiInstant(weekDays[0], '00:00'),
-          endAt: shanghaiInstant(addDays(weekDays[6], 1), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         windows,
         overwrite: false,
       })
-      setPreview(result)
+      // A late response from a previous week must not resurrect its confirm
+      // button, and must not replace a newer preview.
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      setPreviewState({ week: forWeek, result })
     } catch (err) {
-      setError(describeError(err))
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      void reportSaveError(err, setError, onSaved)
     } finally {
-      setBusy(false)
+      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
     }
   }
 
   async function onConfirm() {
     if (!preview) return
+    // Belt-and-braces before any PUT: the preview must be for the week that is
+    // displayed right now, and its target range must be that whole week.
+    const shownWeek = currentWeek.current
+    const expectedStart = shanghaiInstant(shownWeek, '00:00')
+    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
+    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
+      setPreviewState(null)
+      setError('周次已切换，旧预览已失效，请重新预览当前周。')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -263,7 +365,17 @@ function EditWeekPanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT') {
+        // Another session saved first, so this preview is based on an old
+        // version. Swapping in the new version would silently overwrite that
+        // session's change, so drop the preview, keep the chosen slots, refresh
+        // the data, and require a fresh preview before another attempt.
+        setPreview(null)
+        await onSaved()
+        setError('可用时间已在其他会话更新。你点选的时段仍保留，请核对最新数据后重新点「预览」，再确认保存。')
+      } else {
+        await reportSaveError(err, setError, onSaved)
+      }
     } finally {
       setBusy(false)
     }
@@ -355,10 +467,29 @@ function ReusePanel({
   onSaved: () => Promise<void>
 }) {
   const lastWeekStart = addDays(weekStart, -7)
-  const [preview, setPreview] = useState<AvailabilityPreviewResult | null>(null)
+  const weekKey = weekStart
+  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
+  const preview = previewState?.week === weekKey ? previewState.result : null
+  const previewSeq = useRef(0)
+  const currentWeek = useRef(weekKey)
+  currentWeek.current = weekKey
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+
+  function setPreview(result: AvailabilityPreviewResult | null) {
+    setPreviewState(result ? { week: weekKey, result } : null)
+  }
+
+  useEffect(() => {
+    // The copied target week changed: retire the old preview and any response
+    // that may still be in flight for it.
+    previewSeq.current += 1
+    setPreviewState(null)
+    setError(null)
+    setMessage(null)
+    setBusy(false)
+  }, [weekKey])
 
   const sourceCovered = availability.coverage.some(
     (c) =>
@@ -369,30 +500,42 @@ function ReusePanel({
   async function onCheck() {
     setError(null)
     setMessage(null)
+    const seq = ++previewSeq.current
+    const forWeek = weekKey
     setBusy(true)
     try {
       const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
         mode: 'COPY',
         sourceRange: {
-          startAt: shanghaiInstant(lastWeekStart, '00:00'),
-          endAt: shanghaiInstant(weekStart, '00:00'),
+          startAt: shanghaiInstant(addDays(forWeek, -7), '00:00'),
+          endAt: shanghaiInstant(forWeek, '00:00'),
         },
         targetRange: {
-          startAt: shanghaiInstant(weekStart, '00:00'),
-          endAt: shanghaiInstant(addDays(weekStart, 7), '00:00'),
+          startAt: shanghaiInstant(forWeek, '00:00'),
+          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
         },
         overwrite: false,
       })
-      setPreview(result)
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      setPreviewState({ week: forWeek, result })
     } catch (err) {
-      setError(describeError(err))
+      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
+      void reportSaveError(err, setError, onSaved)
     } finally {
-      setBusy(false)
+      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
     }
   }
 
   async function onConfirm() {
     if (!preview) return
+    const shownWeek = currentWeek.current
+    const expectedStart = shanghaiInstant(shownWeek, '00:00')
+    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
+    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
+      setPreviewState(null)
+      setError('周次已切换，旧复用预览已失效，请重新检查上周并预览。')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -409,7 +552,15 @@ function ReusePanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT') {
+        // Same rule as the week editor: the preview was computed against an old
+        // version, so it must not be replayed. Refresh and ask for a new check.
+        setPreview(null)
+        await onSaved()
+        setError('可用时间已在其他会话更新。请核对最新数据后重新点「检查上周并预览」，再确认复用。')
+      } else {
+        await reportSaveError(err, setError, onSaved)
+      }
     } finally {
       setBusy(false)
     }
@@ -469,10 +620,42 @@ function SingleDayPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // The version this form is being edited against. It advances only when there
+  // are no unsaved edits, or after the user has explicitly reviewed the newer
+  // data — never automatically while they are typing. Submitting an edit with
+  // the old version makes the server reject a silent overwrite with 409.
+  const [baseVersion, setBaseVersion] = useState(availability.availabilityVersion)
+  const [dirty, setDirty] = useState(false)
 
-  const current = dayStateFor(dateKey, availability)
+  // The date select only lists the displayed week. After switching weeks the
+  // old date is no longer an option; browsers then *show* the first option while
+  // the state still held the previous week's date — and the PUT wrote there.
+  // Follow the new week immediately, and submit the same derived date the select
+  // shows (so there is no render/effect window where they can disagree).
+  const activeDate = weekDays.includes(dateKey) ? dateKey : weekDays[0]
+
+  useEffect(() => {
+    if (!weekDays.includes(dateKey)) {
+      setDateKey(weekDays[0])
+      setMessage(null)
+      setError(null)
+    }
+  }, [dateKey, weekDays])
+
+  useEffect(() => {
+    if (!dirty) setBaseVersion(availability.availabilityVersion)
+  }, [availability.availabilityVersion, dirty])
+
+  const current = dayStateFor(activeDate, availability)
+  const needsReview = dirty && availability.availabilityVersion !== baseVersion
+
+  function edit(apply: () => void) {
+    setDirty(true)
+    apply()
+  }
 
   async function onSave() {
+    if (needsReview) return
     setError(null)
     setMessage(null)
     setBusy(true)
@@ -481,8 +664,8 @@ function SingleDayPanel({
         ? []
         : [
             {
-              startAt: shanghaiInstant(dateKey, startTime),
-              endAt: shanghaiInstant(dateKey, endTime),
+              startAt: shanghaiInstant(activeDate, startTime),
+              endAt: shanghaiInstant(activeDate, endTime),
             },
           ]
       if (!noTime && startTime >= endTime) {
@@ -492,13 +675,15 @@ function SingleDayPanel({
       }
       // Replacing a single day must also extend coverage so the day becomes confirmed.
       const result = await api.put<AvailabilityUpdateResult>(availabilityApi.mine, {
-        expectedVersion: availability.availabilityVersion,
+        expectedVersion: baseVersion,
         replaceRange: {
-          startAt: shanghaiInstant(dateKey, '00:00'),
-          endAt: shanghaiInstant(addDays(dateKey, 1), '00:00'),
+          startAt: shanghaiInstant(activeDate, '00:00'),
+          endAt: shanghaiInstant(addDays(activeDate, 1), '00:00'),
         },
         windows,
       })
+      setDirty(false)
+      setBaseVersion(result.availabilityVersion)
       setMessage(
         result.affectedReservations.length > 0
           ? `已保存单日调整。${result.affectedReservations.length} 个已排定时间需要重排。`
@@ -506,7 +691,15 @@ function SingleDayPanel({
       )
       await onSaved()
     } catch (err) {
-      setError(describeError(err))
+      if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT') {
+        // Another session saved first. Keep the typed input, refresh the data,
+        // and leave the form on its old base version: the user must review the
+        // new data and explicitly allow an overwrite before saving again.
+        await onSaved()
+        setError('可用时间已在其他会话更新。你的输入仍保留；请先核对最新数据，再决定是否提交。')
+      } else {
+        await reportSaveError(err, setError, onSaved)
+      }
     } finally {
       setBusy(false)
     }
@@ -519,10 +712,33 @@ function SingleDayPanel({
         当天当前状态：<strong>{stateLabel(current.state)}</strong>。修改只影响这一天。
       </p>
 
+      {needsReview && (
+        <div className="alert alert-warn" role="status">
+          <strong>
+            可用时间已在其他会话更新（版本 v{baseVersion} → v{availability.availabilityVersion}）。
+          </strong>
+          <p>
+            你尚未保存的单日输入仍保留，但它基于旧版本。上方表格已经是该账号的最新数据，请先核对；
+            确认无误后再决定是否按你的输入提交，否则可能覆盖别人的修改。
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              onClick={() => {
+                setBaseVersion(availability.availabilityVersion)
+                setError(null)
+              }}
+            >
+              我已核对最新数据，允许提交
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="form-row">
         <label>
           日期
-          <select value={dateKey} onChange={(e) => setDateKey(e.target.value)}>
+          <select value={activeDate} onChange={(e) => edit(() => setDateKey(e.target.value))}>
             {weekDays.map((d) => (
               <option key={d} value={d}>
                 {d}
@@ -532,14 +748,24 @@ function SingleDayPanel({
         </label>
         <label>
           开始
-          <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={noTime} />
+          <input
+            type="time"
+            value={startTime}
+            onChange={(e) => edit(() => setStartTime(e.target.value))}
+            disabled={noTime}
+          />
         </label>
         <label>
           结束
-          <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={noTime} />
+          <input
+            type="time"
+            value={endTime}
+            onChange={(e) => edit(() => setEndTime(e.target.value))}
+            disabled={noTime}
+          />
         </label>
         <label className="checkbox">
-          <input type="checkbox" checked={noTime} onChange={(e) => setNoTime(e.target.checked)} />
+          <input type="checkbox" checked={noTime} onChange={(e) => edit(() => setNoTime(e.target.checked))} />
           当天明确无空
         </label>
       </div>
@@ -548,12 +774,31 @@ function SingleDayPanel({
       {message && <div className="alert alert-ok">{message}</div>}
 
       <div className="actions">
-        <button onClick={onSave} disabled={busy}>
-          {busy ? '保存中…' : '保存这一天'}
+        <button onClick={onSave} disabled={busy || needsReview} title={needsReview ? '请先核对最新数据' : undefined}>
+          {busy ? '保存中…' : needsReview ? '请先核对最新数据' : '保存这一天'}
         </button>
       </div>
     </section>
   )
+}
+
+/**
+ * Show a save error, and on a version conflict also pull the current version.
+ *
+ * A conflict means the account changed underneath this tab — typically the
+ * experiment operator cleared it between rounds. Without re-reading, every
+ * further save would be rejected the same way and the page would look broken.
+ * Re-fetching here makes the next attempt succeed.
+ */
+async function reportSaveError(
+  err: unknown,
+  setError: (message: string) => void,
+  reload?: () => Promise<void>,
+): Promise<void> {
+  setError(describeError(err))
+  if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT' && reload) {
+    await reload()
+  }
 }
 
 function describeError(err: unknown): string {

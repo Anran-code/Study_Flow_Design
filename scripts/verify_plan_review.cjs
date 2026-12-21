@@ -291,6 +291,19 @@ async function verifyExpiry(browser) {
   await page.getByText('任务开始时间已过，请重新排程', { exact: false }).waitFor({ timeout: 22000 })
   assert.equal(await confirm.count(), 0)
   assert.equal((await (await page.request.get(root + '/plans')).json()).revisions.length, 0)
+
+  // A 60-minute task fits in 62 minutes only without the automatic review window.
+  const shanghai = minutes => new Date(Date.now() + (8 * 60 + minutes) * 60000).toISOString().slice(0, 16)
+  await page.fill('[name=start]', shanghai(0))
+  await page.fill('[name=end]', shanghai(62))
+  for (const algorithm of ['LIGHTWEIGHT', 'CP_SAT']) {
+    await runPlanning(page, algorithm, null)
+    const warning = page.getByRole('status').filter({ hasText: '没有可行排程' })
+    assert.match(await warning.innerText(), /含 5 分钟确认预留/)
+    assert.equal(await confirm.count(), 0)
+    console.log('PASS', algorithm, 'explains the five-minute review window')
+  }
+  await page.fill('[name=end]', shanghai(120))
   await runPlanning(page, 'LIGHTWEIGHT', null)
   await confirm.click()
   await show(page, '已确认：正式版本 v1')

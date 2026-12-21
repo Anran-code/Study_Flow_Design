@@ -15,7 +15,9 @@ function explain(run: Run) {
     return [...codes].map(violationLabel).join('。')
   }
   if (outcome?.kind === 'NOT_FOUND') return '搜索预算内未找到方案，可以更换算法或调整时间范围。'
-  if (outcome?.kind === 'INFEASIBLE') return '当前约束下没有可行排程，请检查任务工时、截止时间和可用时间。'
+  if (outcome?.kind === 'INFEASIBLE') {
+    return '当前约束下没有可行排程。自动排程含 5 分钟确认预留，请检查截止前的剩余可用时间是否足够完成任务。'
+  }
   return '未生成新草案，请刷新后重试。'
 }
 

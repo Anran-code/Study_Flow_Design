@@ -2,12 +2,20 @@
 
 Columns expected (one row per participant per scenario):
     participantId, scenarioId, order, q1Answer, q1Correct, q2Answer, q2Correct,
-    q3Answer, q3Correct, extraAnswer, extraCorrect, overallCorrect,
+    q3Answer, q3Correct, extraAnswer, extraCorrect, extraScope, overallCorrect,
     wrongUnderstanding, neededHint, elapsedSeconds, note
 
 `overallCorrect` is the operator's final judgement for the scenario's key
 questions (Q1+Q2+Q3 all correct, or the pre-registered equivalent).  The
 script only counts; it never invents missing answers.
+
+`extraScope` records what the additional answer actually is, per the plan §4:
+    formal          - a pre-registered additional question (S3, S4a/S4b, S5);
+    ad-hoc          - an exploratory follow-up outside plan §4 (S1, S2);
+    not-applicable  - no additional question was planned (S6).
+Only `formal` rows enter the additional-question denominator.  The original
+`extraAnswer` / `extraCorrect` cells are kept unchanged for audit; non-formal
+rows are reported separately and never counted as "correct".
 
 Usage:
     python -m scripts.analyse_u02
@@ -35,10 +43,22 @@ LABELS = {
 }
 TARGET_N = 5
 PASS_RATIO = 0.8  # 4/5
+EXTRA_FORMAL = ('S3', 'S4a', 'S4b', 'S5')
+EXTRA_ADHOC = ('S1', 'S2')
+EXTRA_NOT_APPLICABLE = ('S6',)
+VALID_EXTRA_SCOPES = ('formal', 'ad-hoc', 'not-applicable')
 
 
 def as_bool(value):
     return str(value).strip().lower() in {'true', '1', 'yes', 'y', '是', '对', '正确', '✓'}
+
+
+def expected_extra_scope(scenario):
+    if scenario in EXTRA_FORMAL:
+        return 'formal'
+    if scenario in EXTRA_ADHOC:
+        return 'ad-hoc'
+    return 'not-applicable'
 
 
 def load(path):
@@ -79,7 +99,20 @@ def main(argv):
         seen.add((p, s))
         r['overallCorrect'] = as_bool(r.get('overallCorrect'))
         r['neededHint'] = as_bool(r.get('neededHint'))
+        r['extraScope'] = (r.get('extraScope') or '').strip().lower()
         by_participant[p][s] = r
+
+    has_extra_scope = bool(rows) and 'extraScope' in rows[0]
+    if not has_extra_scope:
+        warnings.append('CSV 缺少 extraScope 列：附加题不计入任何统计；请按方案 §4 标注 formal / ad-hoc / not-applicable')
+    else:
+        for p, scenarios in by_participant.items():
+            for s, r in scenarios.items():
+                scope = r['extraScope']
+                if scope not in VALID_EXTRA_SCOPES:
+                    warnings.append(f'{p} {s}: extraScope={scope!r} 不在 {VALID_EXTRA_SCOPES} 中，未计入')
+                elif scope != expected_extra_scope(s):
+                    warnings.append(f'{p} {s}: extraScope={scope!r} 与方案 §4 的适用范围 {expected_extra_scope(s)!r} 不一致（按记录标注统计）')
 
     participants = sorted(by_participant)
     complete = [p for p in participants if all(s in by_participant[p] for s in SCENARIOS)]
@@ -124,11 +157,14 @@ def main(argv):
             vals = [as_bool(r.get(key)) for r in present if r.get(key) not in (None, '')]
             if vals:
                 sub.append(f'{name} {sum(vals)}/{len(vals)}')
-        # Only count the additional judgement when an extra answer was actually
-        # recorded (the recorder writes "false" for an untouched checkbox).
-        extra_vals = [as_bool(r.get('extraCorrect')) for r in present if (r.get('extraAnswer') or '').strip()]
-        if extra_vals:
-            sub.append(f'附加判断 {sum(extra_vals)}/{len(extra_vals)}')
+        # Only the pre-registered additional questions (plan §4: S3, S4a/S4b,
+        # S5) enter this denominator.  S1/S2 had exploratory ad-hoc follow-ups
+        # and S6 has no additional question; their raw extraAnswer cells are
+        # kept in the CSV but are NOT counted as correct answers here.
+        formal_rows = [r for r in present if r.get('extraScope') == 'formal']
+        if s in EXTRA_FORMAL and formal_rows:
+            extra_vals = [as_bool(r.get('extraCorrect')) for r in formal_rows]
+            sub.append(f'预设附加题 {sum(extra_vals)}/{len(extra_vals)}')
         if sub:
             print('     ' + ' · '.join(sub))
         hints = sum(1 for r in present if r['neededHint'])
@@ -140,7 +176,38 @@ def main(argv):
     if any_below:
         print('结论：有场景未达到 4/5 门槛（或人数不足）——按原结果如实报告，不删样本、不改阈值。')
     else:
-        print('结论：所有已记录场景达到预注册门槛。请同时看下面的错误理解记录。')
+        print('结论：所有已记录场景的 Q1–Q3 关键判断达到预注册门槛。请同时看下面的附加题范围和错误理解记录。')
+
+    print('\n附加题适用范围（方案 §4 的预设附加题只有 S3、S4a/S4b、S5）')
+    print('-' * 78)
+    formal_all = []
+    for s in SCENARIOS:
+        present = [by_participant[p][s] for p in participants if s in by_participant[p]]
+        if not present:
+            continue
+        scopes = defaultdict(int)
+        for r in present:
+            scopes[r.get('extraScope') or '未标注'] += 1
+        scope_text = '、'.join(f'{k}={v}' for k, v in sorted(scopes.items()))
+        if s in EXTRA_FORMAL:
+            formal = [r for r in present if r.get('extraScope') == 'formal']
+            formal_all.extend(formal)
+            ok = sum(1 for r in formal if as_bool(r.get('extraCorrect')))
+            print(f'  {s} 预设附加题（formal）：{ok}/{len(formal)} · {scope_text}')
+        elif s in EXTRA_ADHOC:
+            print(f'  {s} 临时追问（ad-hoc，仅旁注、不进入附加题分子/分母）：{scope_text}')
+            for r in present:
+                ans = (r.get('extraAnswer') or '').strip()
+                if ans and r.get('participantId') == 'p01':
+                    print(f'      p01 原话：{ans}')
+        elif s in EXTRA_NOT_APPLICABLE:
+            print(f'  {s} 未设预设附加题（not-applicable，未提问）：原 extraAnswer/extraCorrect 保留但不计入 · {scope_text}')
+    formal_ok = sum(1 for r in formal_all if as_bool(r.get('extraCorrect')))
+    print(f'  预设附加题合计（S3、S4a、S4b、S5）：{formal_ok}/{len(formal_all)}')
+    print('  说明：S1/S2 的 extra 是方案 §4 之外的临时追问，p01 有原话、p02–p05 仅有“语义同 p01（未逐字记录）”占位；')
+    print('        S6 没有附加题，原 extraAnswer（“无”/占位）与 extraCorrect=true 是记录台通用栏的原始值，')
+    print('        已标 extraScope=not-applicable，不计入分母、不计为答对。')
+    print('  核心三问（Q1/Q2/Q3）的统计不受影响。')
 
     print('\n错误理解记录（wrongUnderstanding，非空）')
     wrong_count = 0

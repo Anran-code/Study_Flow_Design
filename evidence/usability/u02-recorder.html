@@ -101,13 +101,24 @@
     { id: 'S5', label: 'S5 · 结果待核实', hint: '不确定；先用原请求核实；不要换新键重试' },
     { id: 'S6', label: 'S6 · 无权限', hint: '普通成员只读；请管理者确认或调整角色' }
   ];
-  var FIELDS = ['participantId','scenarioId','order','q1Answer','q1Correct','q2Answer','q2Correct','q3Answer','q3Correct','extraAnswer','extraCorrect','overallCorrect','wrongUnderstanding','neededHint','elapsedSeconds','note'];
+  // 方案 §4 的预设附加题只有 S3、S4a/S4b、S5；S1/S2 是临时追问，S6 无附加题。
+  // extraScope 随导出写入，统计脚本只把 formal 计入附加题分母。
+  var EXTRA_SCOPE = { S1: 'ad-hoc', S2: 'ad-hoc', S3: 'formal', S4a: 'formal', S4b: 'formal', S5: 'formal', S6: 'not-applicable' };
+  function scopeFor(scenarioId) { return EXTRA_SCOPE[scenarioId] || ''; }
+  var FIELDS = ['participantId','scenarioId','order','q1Answer','q1Correct','q2Answer','q2Correct','q3Answer','q3Correct','extraAnswer','extraCorrect','extraScope','overallCorrect','wrongUnderstanding','neededHint','elapsedSeconds','note'];
 
   var records = load();
   var $ = function (id) { return document.getElementById(id); };
 
   function load() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
+    try {
+      var arr = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!Array.isArray(arr)) return [];
+      // Old saved records have no extraScope: fill it from the scenario so the
+      // exported CSV always carries the plan's scope labels.
+      arr.forEach(function (r) { if (!r.extraScope) r.extraScope = scopeFor(r.scenarioId); });
+      return arr;
+    } catch (e) { return []; }
   }
   function save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch (e) { notice('localStorage 不可用，请立即导出 CSV。', 'warn'); }
@@ -152,6 +163,7 @@
       participantId: pid, scenarioId: row.getAttribute('data-s'), order: v('order'),
       q1Answer: v('q1Answer'), q1Correct: v('q1Correct'), q2Answer: v('q2Answer'), q2Correct: v('q2Correct'),
       q3Answer: v('q3Answer'), q3Correct: v('q3Correct'), extraAnswer: v('extraAnswer'), extraCorrect: v('extraCorrect'),
+      extraScope: scopeFor(row.getAttribute('data-s')),
       overallCorrect: v('overallCorrect'), wrongUnderstanding: v('wrongUnderstanding'), neededHint: v('neededHint'),
       elapsedSeconds: v('elapsedSeconds'), note: v('note')
     };

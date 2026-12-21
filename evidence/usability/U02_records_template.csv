@@ -1,1 +1,1 @@
-participantId,scenarioId,order,q1Answer,q1Correct,q2Answer,q2Correct,q3Answer,q3Correct,extraAnswer,extraCorrect,overallCorrect,wrongUnderstanding,neededHint,elapsedSeconds,note
+participantId,scenarioId,order,q1Answer,q1Correct,q2Answer,q2Correct,q3Answer,q3Correct,extraAnswer,extraCorrect,extraScope,overallCorrect,wrongUnderstanding,neededHint,elapsedSeconds,note

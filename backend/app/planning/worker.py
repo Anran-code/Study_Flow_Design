@@ -10,7 +10,7 @@ import time
 from datetime import datetime,timezone
 from ..contracts import DomainError
 from ..agent.preferences import choose
-from ..scheduling.rules import validate_candidate
+from ..scheduling.rules import fixed_task_ids, validate_candidate
 from ..scheduling.solver import solve, diff, prepare
 from . import service
 
@@ -36,7 +36,9 @@ def compute(run):
     if remaining <= 0:
         raise DomainError('RUN_NOT_ACTIVE')
     if request['inputMode']=='MANUAL':
-        candidate = request['candidateBlocks']
+        # Persist the same fixed markers as automatic proposals, including history.
+        fixed = fixed_task_ids(basis)
+        candidate = [dict(b, fixed=True) if b['taskId'] in fixed else b for b in request['candidateBlocks']]
         violations = validate_candidate(basis,candidate)
         result = {'kind':'NEEDS_INPUT','reason':'CANDIDATE_INVALID','violations':violations} if violations else {
             'kind':'FEASIBLE','candidateBlocks':candidate,'diff':diff(basis,candidate)}

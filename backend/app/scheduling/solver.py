@@ -1,6 +1,9 @@
 """Bounded greedy scheduling and an explicitly selected CP-SAT comparison path."""
 from time import monotonic
-from .rules import seconds, stamp, subtract, topology, validate_candidate, merge
+from .rules import fixed_task_ids, needs_block, seconds, stamp, subtract, topology, validate_candidate, merge
+
+# Measured from acceptance, including at most 60 seconds of queueing and computation.
+REVIEW_SECONDS = 5 * 60
 
 
 def block(t, start, fixed=False):
@@ -25,11 +28,16 @@ def diff(basis, blocks):
 
 
 def prepare(basis):
-    tasks = {t['id']: t for t in basis['tasks']}
+    # Validate the original graph before removing already satisfied dependencies.
     order, errors = topology(basis['tasks'])
-    lower = max(seconds(basis['now']), seconds(basis['boundary']['startAt']))
+    lower = max(seconds(basis['now']) + REVIEW_SECONDS, seconds(basis['boundary']['startAt']))
     upper = seconds(basis['boundary']['endAt'])
     old = {b['taskId']: b for b in basis.get('oldBlocks', [])}
+    done = {t['id'] for t in basis['tasks'] if t['state'] == 'DONE'}
+    tasks = {t['id']: dict(t, predecessors=[p for p in t['predecessors'] if p not in done])
+             for t in basis['tasks'] if needs_block(t, old)}
+    order = [tid for tid in order if tid in tasks]
+    fixed_ids = fixed_task_ids(basis)
     fixed, windows, optimistic, unknown = {}, {}, {}, []
     if not tasks:
         errors.append({'code': 'NO_TASKS'})
@@ -41,7 +49,7 @@ def prepare(basis):
         if not cal:
             errors.append({'code': 'INVALID_MEMBER', 'taskId': tid})
             continue
-        if t['state'] in ('DONE', 'IN_PROGRESS', 'REVIEW') or tid in basis.get('keepTaskIds', []):
+        if tid in fixed_ids:
             if tid not in old:
                 errors.append({'code': 'MISSING_FIXED_BLOCK', 'taskId': tid})
             else:
@@ -84,7 +92,7 @@ def bound_proof(data):
         if tid in fixed:
             ends[tid] = seconds(fixed[tid]['endAt'])
             continue
-        pred = max([ends[p] for p in t['predecessors'] if tasks[p]['state'] != 'DONE'] + [lower])
+        pred = max([ends[p] for p in t['predecessors']] + [lower])
         a = earliest(possible[tid], t['duration_seconds'], pred)
         if a is None:
             return {'type': 'EARLIEST_COMPLETION_BOUND', 'taskIds': [tid], 'earliestStart': stamp(pred),
@@ -122,7 +130,7 @@ def greedy(data, basis, preference, deadline):
             busy = [(seconds(b['startAt']), seconds(b['endAt'])) for key,b in chosen.items()
                     if b['personId'] == t['person_id'] and tasks[key]['state'] != 'DONE']
             free = subtract(windows[tid], busy)
-            start = max([seconds(chosen[p]['endAt']) for p in t['predecessors'] if tasks[p]['state'] != 'DONE'] + [lower])
+            start = max([seconds(chosen[p]['endAt']) for p in t['predecessors']] + [lower])
             keep = previous.get(tid) if preserve else None
             a = None
             if keep and keep['personId'] == t['person_id']:

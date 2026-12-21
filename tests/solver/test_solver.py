@@ -68,8 +68,41 @@ def test_fixed_and_history(algorithm):
     assert r['kind']=='FEASIBLE'
     x=next(x for x in r['candidateBlocks'] if x['taskId']=='X')
     assert seconds(x['startAt'])==seconds(at(7))
+    assert {'code': 'MISSING_TASKS', 'taskId': 'X'} in validate_candidate(
+        b, [block for block in r['candidateBlocks'] if block['taskId'] != 'X'])
     altered=deepcopy(r['candidateBlocks']);altered[0]['endAt']=at(9)
     assert validate_candidate(b,altered)
+
+
+@pytest.mark.parametrize('algorithm', ['LIGHTWEIGHT', 'CP_SAT'])
+def test_review_time_only_moves_the_lower_bound_for_new_work(algorithm):
+    b = basis([task(), task('Y', preds=['X'])])
+    b['now'] = at(9.5)
+    b['tasks'][0]['state'] = 'IN_PROGRESS'
+    b['oldBlocks'] = [dict(window(9, 10), taskId='X', personId='A')]
+    result = solve(b, algorithm)
+    blocks = {block['taskId']: block for block in result['candidateBlocks']}
+    assert blocks['X']['fixed'] and blocks['X']['startAt'] == at(9)
+    assert seconds(blocks['Y']['startAt']) == seconds(at(10))
+    assert not validate_candidate(b, result['candidateBlocks'], now=at(9.75))
+
+
+@pytest.mark.parametrize('state', ['IN_PROGRESS', 'REVIEW'])
+def test_unfinished_fixed_task_still_requires_history(state):
+    b = basis()
+    b['tasks'][0]['state'] = state
+    assert solve(b)['violations'] == [{'code': 'MISSING_FIXED_BLOCK', 'taskId': 'X'}]
+
+
+def test_unscheduled_done_cannot_acquire_invented_history_or_hide_invalid_input():
+    b = basis([task(), task('Y', preds=['X'])])
+    b['tasks'][0]['state'] = 'DONE'
+    blocks = solve(b)['candidateBlocks']
+    assert b['tasks'][1]['predecessors'] == ['X']
+    invented = dict(window(7, 8), taskId='X', personId='A')
+    assert validate_candidate(b, [invented, *blocks]) == [{'code': 'FIXED_BLOCK_CHANGED', 'taskId': 'X'}]
+    b['tasks'][0]['predecessors'] = ['Y']
+    assert solve(b)['violations'][0]['code'] == 'DEPENDENCY_CYCLE'
 
 
 def test_keep_current_moves_only_changed_task():

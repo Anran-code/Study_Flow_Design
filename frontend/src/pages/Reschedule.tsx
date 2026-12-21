@@ -99,7 +99,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
       <h2>{revisionId ? '重新排程' : '首次排程'}</h2>
       <p className="muted">
         {revisionId ? '以当前正式版本为基础，生成后可逐项对比。' : '按最新任务和成员可用时间生成草案。'}
-        时间均为北京时间，截止日期仍以作业和任务的约束为准。
+        自动排程从提交起预留 5 分钟供计算和确认，已有固定时段不变。时间均为北京时间。
       </p>
       <form onSubmit={submit}>
         <fieldset className="form-row" disabled={disabled || !!pending || busy}>

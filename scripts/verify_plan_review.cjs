@@ -258,11 +258,51 @@ async function verifyFresh(browser) {
   console.log('PASS normal replan, duration edit, AI fallback, GET retry, exact diff and v2')
 }
 
+// Set a near-term manual slot so the real server clock can expire it in the open tab.
+async function verifyExpiry(browser) {
+  const member = await login(browser, 'li')
+  const at = seconds => new Date((Math.floor(Date.now() / 1000) + seconds) * 1000).toISOString()
+  const window = { startAt: at(-60), endAt: at(10800) }
+  const availability = await member.page.request.put(origin + '/api/me/availability', {
+    headers: { 'X-CSRF-Token': member.csrf },
+    data: { expectedVersion: 1, replaceRange: window, windows: [window] },
+  })
+  assert.equal(availability.status(), 200)
+  await member.page.close()
+  const { page, csrf } = await login(browser, 'yong')
+  const start = Math.floor(Date.now() / 1000) + 15
+  const response = await page.request.post(root + '/planning-runs', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: {
+      clientRequestId: crypto.randomUUID(), algorithm: 'LIGHTWEIGHT',
+      inputMode: 'MANUAL', planningBoundary: window,
+      candidateBlocks: [{
+        taskId: 'group-a-task', personId: 'li', startAt: new Date(start * 1000).toISOString(),
+        endAt: new Date((start + 3600) * 1000).toISOString(),
+      }],
+    },
+  })
+  assert.equal(response.status(), 202, await response.text())
+  runWorker()
+  await navigate(page, '排程与计划确认')
+  const confirm = button(page, '确认')
+  await confirm.waitFor()
+  await show(page, '前确认')
+  await page.getByText('任务开始时间已过，请重新排程', { exact: false }).waitFor({ timeout: 22000 })
+  assert.equal(await confirm.count(), 0)
+  assert.equal((await (await page.request.get(root + '/plans')).json()).revisions.length, 0)
+  await runPlanning(page, 'LIGHTWEIGHT', null)
+  await confirm.click()
+  await show(page, '已确认：正式版本 v1')
+  console.log('PASS live expiry, automatic refresh, regeneration and confirmation of v1')
+}
+
 async function main() {
   assert.ok(process.env.STUDYFLOW_DEMO_PASSWORD, 'Set the isolated demo password before running')
   const browser = await chromium.launch({ executablePath: process.env.STUDYFLOW_CHROME })
   try {
-    if (process.argv.includes('--fresh')) await verifyFresh(browser)
+    if (process.argv.includes('--expiry')) await verifyExpiry(browser)
+    else if (process.argv.includes('--fresh')) await verifyFresh(browser)
     else await verify(browser)
   } finally {
     await browser.close()

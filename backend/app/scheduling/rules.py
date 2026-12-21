@@ -54,12 +54,23 @@ def topology(tasks):
     return order, errors
 
 
+def needs_block(task, old):
+    """A task completed before it was ever scheduled has no slot to preserve."""
+    return task['state'] != 'DONE' or task['id'] in old
+
+
+def fixed_task_ids(basis):
+    return set(basis.get('keepTaskIds', [])) | {
+        t['id'] for t in basis['tasks'] if t['state'] in ('DONE', 'IN_PROGRESS', 'REVIEW')
+    }
+
+
 def validate_candidate(basis, blocks, *, now=None, busy=None):
     """Return located violations, never an infeasibility claim."""
     now = instant(now or basis['now'])
     tasks = {t['id']: t for t in basis['tasks']}
     old = {b['taskId']: b for b in basis.get('oldBlocks', [])}
-    fixed_ids = set(basis.get('keepTaskIds', []))
+    fixed_ids = fixed_task_ids(basis)
     lower, upper = interval(basis['boundary'])
     calendars = basis['calendars']
     violations, parsed = [], {}
@@ -85,7 +96,7 @@ def validate_candidate(basis, blocks, *, now=None, busy=None):
         parsed[tid] = (block['personId'], a, z)
         if block['personId'] != task['person_id']:
             fail('WRONG_ASSIGNEE', tid)
-        fixed = task['state'] in ('DONE', 'IN_PROGRESS', 'REVIEW') or tid in fixed_ids or block.get('fixed', False)
+        fixed = tid in fixed_ids or block.get('fixed', False)
         previous = old.get(tid)
         if fixed and (not previous or (block['personId'], a, z) != (previous['personId'], *interval(previous))):
             fail('FIXED_BLOCK_CHANGED', tid)
@@ -108,7 +119,8 @@ def validate_candidate(basis, blocks, *, now=None, busy=None):
                     if check_start < v and u < z:
                         fail('SCHEDULE_CONFLICT', tid)
     for tid in tasks.keys() - parsed.keys():
-        fail('MISSING_TASKS', tid)
+        if needs_block(tasks[tid], old):
+            fail('MISSING_TASKS', tid)
     active = [(tid, p, a, z) for tid, (p, a, z) in parsed.items() if tasks[tid]['state'] != 'DONE']
     for i, (tid, p, a, z) in enumerate(active):
         for other, q, u, v in active[i+1:]:

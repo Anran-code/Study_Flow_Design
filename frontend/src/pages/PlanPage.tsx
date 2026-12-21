@@ -26,6 +26,7 @@ interface ProposalView {
   basePlanRevisionId: string | null
   status: 'PENDING' | 'APPLIED' | 'STALE' | 'WITHDRAWN'
   staleReasons?: string[]
+  confirmBy: string | null
   planningBoundary: Interval
   runId: string | null
   blocks: Block[]
@@ -62,6 +63,7 @@ const staleReasons: Record<string, string> = {
   INPUT_CHANGED: '作业要求或任务已变更',
   PLAN_CHANGED: '正式计划已更新',
   AVAILABILITY_CHANGED: '成员可用时间已更新',
+  START_TIME_PASSED: '任务开始时间已过，请重新排程',
 }
 
 export function PlanPage({
@@ -124,6 +126,18 @@ export function PlanPage({
     void load(controller.signal)
     return () => controller.abort()
   }, [load])
+
+  // Refresh once when the next draft expires. The server decides whether it is stale.
+  useEffect(() => {
+    const now = Date.now()
+    const next = Math.min(...proposals
+      .filter((p) => p.status === 'PENDING' && p.confirmBy)
+      .map((p) => Date.parse(p.confirmBy!))
+      .filter((time) => time >= now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => void load(), Math.min(next - now + 100, 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [proposals, load])
 
   async function refresh() {
     const result = await load()
@@ -238,6 +252,7 @@ export function PlanPage({
                   </td>
                   <td>
                     <ProposalStatus status={p.status} />
+                    {p.confirmBy && <div className="muted">请在 {formatShanghai(p.confirmBy, true, true)} 前确认</div>}
                   </td>
                   <td>
                     <DraftBlocks blocks={p.blocks} diff={p.basePlanRevisionId ? p.diff : null} titles={titles} />
@@ -433,6 +448,14 @@ function toFailure(err: unknown): Failure {
       }
     case 'CONSTRAINT_VIOLATION': {
       const details = err.details as { violations?: string[] } | undefined
+      if (details?.violations?.includes('PAST_OR_OUTSIDE_BOUNDARY')) {
+        return {
+          kind: 'STALE',
+          title: '草案已过期',
+          detail: '任务开始时间已过或超出规划范围，无法确认。',
+          nextStep: '请检查时间范围并重新生成草案。已有正式计划保持不变。',
+        }
+      }
       return {
         kind: 'VIOLATION',
         title: '草案违反硬约束',

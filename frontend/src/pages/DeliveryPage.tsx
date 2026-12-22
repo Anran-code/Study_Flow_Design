@@ -35,7 +35,8 @@ const STATUS_LABEL = {
 } as const
 
 export function DeliveryPage() {
-  const { workspaceId, assignmentId, role } = useAssignmentContext()
+  const { workspaceId, assignmentId, role, assignment } = useAssignmentContext()
+  const writable = assignment.lifecycle === 'ACTIVE'
   const [filter, setFilter] = useState<CoverageItem['status'] | null>(null)
   const [picked, setPicked] = useState('')
   const [tasks, setTasks] = useState<Task[]>([])
@@ -63,6 +64,36 @@ export function DeliveryPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  async function supplement(requirementId:string){
+    const url=prompt('为这项要求补交成果链接')?.trim()
+    if(!url)return
+    if(!/^https?:[/][/]/i.test(url))return setError('请填写 HTTP 或 HTTPS 链接。')
+    setBusy(true)
+    try{
+      await api.post(collaborationApi.evidence(workspaceId,assignmentId),{url,requirementIds:[requirementId]})
+      await load()
+    }catch{setError('补交失败，请刷新后重试。')}finally{setBusy(false)}
+  }
+
+  async function correct(item:Evidence,remove=false){
+    const path=collaborationApi.evidence(workspaceId,assignmentId)+'/'+item.id
+    setBusy(true)
+    try{
+      if(remove){
+        if(!confirm('移除成果「'+(item.label||item.url)+'」？')) return
+        await api.del(path)
+      }else{
+        const url=prompt('替换成果链接',item.url)?.trim()
+        if(!url)return
+        if(!/^https?:[/][/]/i.test(url))return setError('请输入 HTTP 或 HTTPS 链接。')
+        const label=prompt('成果名称',item.label||'')
+        if(label===null)return
+        await api.patch(path,{url,label})
+      }
+      await load()
+    }catch{setError('请刷新后重试。已核验的材料需先撤销核验。')}finally{setBusy(false)}
+  }
 
   async function toggleVerify(item: Evidence) {
     setBusy(true)
@@ -127,7 +158,8 @@ export function DeliveryPage() {
       {coverage && <section className="card evidence">
         <div className="between">
           <h2><Paperclip />{selected ? '关联证据' : '全部证据'}（{materials.length}）</h2>
-          {selected && <button className="link" onClick={() => setPicked('')}>显示全部</button>}
+          {selected && writable && canManage(role) && <button disabled={busy} onClick={()=>supplement(selected.requirementId)}>补交成果</button>}
+          {selected && <button className="link"  onClick={() => setPicked('')}>显示全部</button>}
         </div>
         {selected && <p className="muted">{selected.text}</p>}
         {!materials.length && <p className="notice">{selected ? '缺少证据，请联系对应任务负责人补充材料。' : '暂无证据。'}</p>}
@@ -136,7 +168,11 @@ export function DeliveryPage() {
             <a href={e.url} target="_blank" rel="noreferrer">{e.label || e.url} <ExternalLink size={15} /></a>
             <small>{e.verifiedAt ? '已核验 · ' + e.verifiedBy + ' · ' + formatShanghai(e.verifiedAt) : '未核验'}</small>
           </div>
-          {canManage(role) && <button className={e.verifiedAt ? 'quiet' : 'primary'} onClick={() => toggleVerify(e)} disabled={busy}>
+          {writable && canManage(role) && !e.verifiedAt && <div className="row">
+            <button disabled={busy} onClick={()=>correct(e)}>替换</button>
+            <button disabled={busy} onClick={()=>correct(e,true)}>移除</button>
+          </div>}
+          {writable && canManage(role) && <button className={e.verifiedAt ? 'quiet' : 'primary'} onClick={() => toggleVerify(e)} disabled={busy}>
             {e.verifiedAt ? '撤销核验' : '标记为已核验'}
           </button>}
         </div>)}

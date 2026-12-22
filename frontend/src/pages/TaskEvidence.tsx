@@ -8,7 +8,7 @@ import { useAssignmentContext } from '../app/useAssignmentContext'
 import { useAuth } from '../auth/AuthContext'
 
 export function TaskEvidence({ task }: { task: Task }) {
-  const { workspaceId, assignmentId, canConfirm } = useAssignmentContext()
+  const { workspaceId, assignmentId, assignment, canConfirm } = useAssignmentContext()
   const { me } = useAuth()
   const path = collaborationApi.evidence(workspaceId, assignmentId)
   const [files, setFiles] = useState<Evidence[]>([])
@@ -51,7 +51,7 @@ export function TaskEvidence({ task }: { task: Task }) {
     <div className="between">
       <h3><Paperclip />任务成果{loaded && '（' + files.length + '）'}</h3>
       <div className="row">
-        {loaded && (canConfirm || me?.personId === task.personId) && !open &&
+        {loaded && assignment.lifecycle==='ACTIVE' && (canConfirm || me?.personId === task.personId) && !open &&
           <button className="link" onClick={() => setOpen(true)}><Plus />添加成果</button>}
         <Link to="/delivery">交付检查 →</Link>
       </div>

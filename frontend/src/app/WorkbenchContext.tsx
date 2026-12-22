@@ -26,6 +26,10 @@ export interface Assignment {
   description: string | null
   deadline: string | null
   revision: number | null
+  lifecycle: 'ACTIVE'|'COMPLETED'|'ARCHIVED'
+  completedAt: string|null
+  completedBy: string|null
+  coveredCount: number
   requirementCount: number
   unconfirmed: number
   tasks: WorkItem[]
@@ -53,7 +57,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const key = 'studyflow:assignment:' + me!.personId
   const [chosen, setChosen] = useState(() => {
-    try { return localStorage.getItem(key) } catch { return null }
+    try { return sessionStorage.getItem(key) } catch { return null }
   })
   const [data, setData] = useState<Snapshot | null>(null)
   const [error, setError] = useState('')
@@ -92,7 +96,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   function select(id: string) {
     setChosen(id)
-    try { localStorage.setItem(key, id) } catch { /* This tab can still switch assignments. */ }
+    try { sessionStorage.setItem(key, id) } catch { /* This tab can still switch assignments. */ }
   }
 
   if (!data) return <div className="boot">{error ? <>

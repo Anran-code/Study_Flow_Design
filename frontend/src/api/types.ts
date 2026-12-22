@@ -168,6 +168,7 @@ export interface Task {
   requirementIds: string[]
   /** Independent flag: blocked is not a state. */
   blocked: boolean
+  blockedReason?: string | null
 }
 
 export type EvidenceKind = 'LINK' | 'FILE'

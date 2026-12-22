@@ -7,6 +7,6 @@ export function useAssignmentContext() {
   if (!current || !group) throw new Error('No assignment selected')
   return {
     workspaceId: group.id, assignmentId: current.id, role: group.role,
-    canConfirm: canManage(group.role), group, assignment: current,
+    canConfirm: current.lifecycle === "ACTIVE" && canManage(group.role), group, assignment: current,
   }
 }

@@ -19,6 +19,7 @@ async function verify(browser) {
   await p.click('button[type=submit]')
   await p.waitForURL('**/workbench')
   await nav(p, 'availability')
+  await p.context().setExtraHTTPHeaders({'X-StudyFlow-Slot':await p.evaluate(()=>sessionStorage.getItem('sf.slot'))})
   const headers = { 'X-CSRF-Token': (await (await login).json()).csrfToken }
   const get = async path => {
     const response = await p.request.get(path)

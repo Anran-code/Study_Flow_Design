@@ -53,7 +53,7 @@ def invite(c, user, wid, body):
     group = scope(c, user, wid, manager=True, lock=True)
     if group['kind'] != 'GROUP':
         raise DomainError('FORBIDDEN', 403)
-    if not c.execute('SELECT 1 FROM assignment WHERE workspace_id=%s AND id=%s',
+    if not c.execute("SELECT 1 FROM assignment WHERE workspace_id=%s AND id=%s AND lifecycle='ACTIVE'",
                      (wid, body.assignmentId)).fetchone():
         raise DomainError('NOT_FOUND', 404)
     target = c.execute('SELECT id FROM person WHERE login=%s', (body.login.strip(),)).fetchone()
@@ -119,13 +119,18 @@ def dashboard(c, user):
     for a in c.execute(
         """SELECT a.*,r.number,
                   (SELECT count(*) FROM requirement WHERE assignment_id=a.id) AS total,
+                  (SELECT count(*) FROM (
+                     SELECT er.requirement_id FROM evidence_requirement er JOIN evidence e ON e.id=er.evidence_id
+                     WHERE er.assignment_id=a.id GROUP BY er.requirement_id
+                     HAVING bool_and(e.verified_at IS NOT NULL)
+                  ) checked) AS covered,
                   (SELECT count(*) FROM requirement WHERE assignment_id=a.id AND NOT confirmed) AS pending
            FROM assignment a LEFT JOIN revision r ON r.id=a.current_revision_id
            WHERE a.workspace_id=ANY(%s) ORDER BY a.created_at DESC,a.id""", (ids,),
     ):
         assignments[a['id']] = {
             **_assignment(a), 'revision': a['number'], 'requirementCount': a['total'],
-            'unconfirmed': a['pending'], 'tasks': [],
+            'coveredCount': a['covered'], 'unconfirmed': a['pending'], 'tasks': [],
         }
     for t in c.execute(
         """SELECT t.assignment_id,t.id,t.title,t.state,t.person_id AS "personId",t.deadline,

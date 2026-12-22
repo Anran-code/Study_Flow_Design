@@ -64,7 +64,7 @@ export function useCollection(project: Assignment, manager: boolean, user: strin
   useEffect(() => {
     const controller = new AbortController()
     const options = { signal: controller.signal }
-    const tasks = project.tasks.filter(t => t.state === 'TODO' && (manager || t.personId === user))
+    const tasks = project.tasks.filter(t => (t.state === 'TODO' || (t.state !== 'DONE' && !t.startAt)) && (manager || t.personId === user))
     async function read() {
       const { id, workspaceId } = project
       const [members, draft] = await Promise.all([
@@ -100,7 +100,7 @@ export function Collection({ project, group, status, invite, user, details, setD
       <h2>成员与时间 <small>{group.members.length} 人</small></h2>
       {group.kind === 'GROUP' && <button className="link" onClick={invite}><UserRoundPlus />邀请成员</button>}
     </div>
-    <p className="muted">统计待开始任务截止前的空闲时长，实际排程还会避让已占时段。</p>
+    <p className="muted">统计待排任务截止前的空闲时长，实际排程还会避让已占时段。</p>
     {group.members.map(m => {
       const reading = status?.calendar.get(m.id)
       const jobs = project.tasks.filter(t => t.personId === m.id)
@@ -117,13 +117,13 @@ export function Collection({ project, group, status, invite, user, details, setD
     </button>)}
     <button className="calendar-link" onClick={() => setDetails(true)}><CalendarDays />查看时段明细</button>
     {details && <Dialog title="时间收集明细" close={() => setDetails(false)}>
-      <p className="muted">按待开始任务统计至各自截止时间。组员在个人周历中保存后，这里会更新。下列时段均为北京时间。</p>
+      <p className="muted">按待排任务统计至各自截止时间。组员在个人周历中保存后，这里会更新。下列时段均为北京时间。</p>
       {!status ? <p>正在统计…</p> : status.error ? <p role="alert">暂时无法读取，请返回工作台刷新。</p> :
-        !status.calendar.size ? <p className="notice">没有待开始的任务。分配任务后会自动统计负责人填写的时间。</p> :
+        !status.calendar.size ? <p className="notice">没有待排的任务。分配任务后会自动统计负责人填写的时间。</p> :
         group.members.map(m => {
           const summary = status.calendar.get(m.id)
           if (!summary) return null
-          const owned = project.tasks.filter(t => t.personId === m.id && t.state === 'TODO')
+          const owned = project.tasks.filter(t => t.personId === m.id && (t.state === 'TODO' || (t.state !== 'DONE' && !t.startAt)))
           return <section className="calendar-reading" key={m.id}>
             <div className="between"><Person id={m.login} mine={m.id === user} />
               <strong>{summary.label} · {summary.note}</strong>

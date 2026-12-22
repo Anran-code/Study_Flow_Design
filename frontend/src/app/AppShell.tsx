@@ -1,3 +1,4 @@
+import { AccountTools } from '../pages/Manage'
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, BookOpen, LayoutDashboard, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, GitFork, Layers, LogOut, Menu, ChevronDown, X } from 'lucide-react'
@@ -19,6 +20,8 @@ export function AppShell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { current, assignments, group, groups, select, invitations } = useBoard()
+  const needsAssignment = !['/','/availability','/workbench'].includes(pathname)
+  const closed = needsAssignment && current && current.lifecycle!=='ACTIVE'
   const role = group?.role ?? null
   const [guide, setGuide] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -47,6 +50,7 @@ export function AppShell() {
           ))}
         </nav>
 
+        <AccountTools/>
         <button className="guide" onClick={() => setGuide(true)}>
           <BookOpen /> 使用指南 <ArrowUpRight size={16} />
         </button>
@@ -60,7 +64,8 @@ export function AppShell() {
           <Link to="/workbench">作业工作台</Link><span>/</span>
           <button className="link" onClick={() => setSpaces(true)}>{current?.title || '选择作业'}<ChevronDown /></button>
         </div>}
-        {current || ['/', '/availability', '/workbench'].includes(pathname) ? <Outlet /> : <Navigate to="/workbench" replace />}
+        {closed && <p className="notice">作业已结束 · 只读。管理者可返回工作台重开。</p>}
+        {needsAssignment && !current ? <Navigate to="/workbench" replace /> : <Outlet />}
       </main>
       {guide && <Dialog title="如何使用 StudyFlow" close={() => setGuide(false)}>
         <div className="guide-list">

@@ -99,6 +99,7 @@ def _assignment(a):
         'title': a['title'],
         'description': a['description'],
         'deadline': _iso(a['deadline']),
+        'lifecycle': a['lifecycle'], 'completedBy': a['completed_by'], 'completedAt': _iso(a['completed_at']),
         'inputVersion': a['input_version'],
         'currentRevisionId': a['current_revision_id'],
     }
@@ -107,6 +108,13 @@ def _assignment(a):
 def update_assignment(c, actor, wid, aid, body):
     a = scope(c, actor, wid, aid, lock=True)
     _require_manager(c, actor, wid)
+    if body.title is not None and not body.title.strip():
+        raise DomainError('INVALID_ASSIGNMENT',422)
+    if body.deadline and body.deadline != a['deadline']:
+        affected = c.execute('SELECT id FROM task WHERE assignment_id=%s AND deadline>%s',
+                             (aid,body.deadline)).fetchall()
+        if affected:
+            raise DomainError('TASK_DEADLINE_CONFLICT',409,affected)
     # Title/description are not planning input; a deadline change is.
     planning_changed = body.deadline is not None and body.deadline != a['deadline']
     c.execute(
@@ -198,8 +206,12 @@ def confirm_requirement(c, actor, wid, aid, rid, confirmed):
 def delete_requirement(c, actor, wid, aid, rid):
     scope(c, actor, wid, aid, lock=True)
     _require_manager(c, actor, wid)
+    if c.execute('SELECT 1 FROM requirement WHERE id=%s AND assignment_id=%s AND confirmed',(rid,aid)).fetchone():
+        raise DomainError('REQUIREMENT_CONFIRMED',409)
     if c.execute('SELECT 1 FROM task_requirement WHERE requirement_id=%s', (rid,)).fetchone():
         raise DomainError('REQUIREMENT_IN_USE', 409)
+    if c.execute('SELECT 1 FROM evidence_requirement WHERE requirement_id=%s',(rid,)).fetchone():
+        raise DomainError('REQUIREMENT_IN_USE',409)
     deleted = c.execute('DELETE FROM requirement WHERE id=%s AND assignment_id=%s', (rid, aid)).rowcount
     if not deleted:
         raise DomainError('NOT_FOUND', 404)
@@ -280,6 +292,10 @@ def _validate_dependency_graph(c, aid, task_id, predecessors):
 def create_task(c, actor, wid, aid, body, tid):
     scope(c, actor, wid, aid, lock=True)
     _require_member(c, actor, wid, body.personId)
+    if body.title is not None and not body.title.strip():
+        raise DomainError('INVALID_REQUEST',422)
+    if body.personId and body.personId != actor:
+        _require_manager(c,actor,wid)
     for rid in body.requirementIds:
         if not c.execute('SELECT 1 FROM requirement WHERE assignment_id=%s AND id=%s', (aid, rid)).fetchone():
             raise DomainError('NOT_FOUND', 404, {'requirement': rid})
@@ -302,8 +318,15 @@ def update_task(c, actor, wid, aid, tid, body):
         raise DomainError('NOT_FOUND', 404)
     # A member may only edit their own task; managers may edit any (BR-01).
     _require_task_authority(c, actor, wid, row, 'modify')
+    if row['state'] != 'TODO' and (body.model_fields_set - {'durationSeconds'} or row['state'] != 'IN_PROGRESS'
+            or c.execute('SELECT 1 FROM plan_slot WHERE task_id=%s',(tid,)).fetchone()):
+        raise DomainError('TASK_STARTED',409)
     if body.personId is not None:
         _require_member(c, actor, wid, body.personId)
+    if body.title is not None and not body.title.strip():
+        raise DomainError('INVALID_REQUEST',422)
+    if body.personId and body.personId != actor:
+        _require_manager(c,actor,wid)
     predecessors = row['predecessors'] if body.predecessors is None else body.predecessors
     if body.predecessors is not None:
         _validate_dependency_graph(c, aid, tid, predecessors)
@@ -336,7 +359,7 @@ def update_task(c, actor, wid, aid, tid, body):
         c.execute('DELETE FROM task_requirement WHERE task_id=%s', (tid,))
         for rid in body.requirementIds:
             c.execute('INSERT INTO task_requirement VALUES(%s,%s,%s)', (tid, rid, aid))
-    if planning_changed:
+    if planning_changed or body.requirementIds is not None or body.title is not None:
         _bump_input_version(c, aid)
     return _load_task(c, aid, tid)
 
@@ -355,6 +378,11 @@ def delete_task(c, actor, wid, aid, tid):
     ).fetchall()
     if dependents:
         raise DomainError('TASK_HAS_DEPENDENTS', 409, {'tasks': [d['id'] for d in dependents]})
+    if c.execute("""SELECT 1 FROM task WHERE id=%s AND assignment_id=%s AND
+                 (state<>'TODO' OR EXISTS(SELECT FROM plan_slot WHERE task_id=%s)
+                 OR EXISTS(SELECT FROM evidence_task WHERE task_id=%s)
+                 OR EXISTS(SELECT FROM work_event WHERE task_id=%s))""",(tid,aid,tid,tid,tid)).fetchone():
+        raise DomainError('TASK_HAS_HISTORY',409)
     deleted = c.execute('DELETE FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).rowcount
     if not deleted:
         raise DomainError('NOT_FOUND', 404)
@@ -392,7 +420,10 @@ def set_task_state(c, actor, wid, aid, tid, body):
 
     if target == 'DONE' and not is_manager:
         raise DomainError('FORBIDDEN', 403, {'hint': 'Only a manager can accept a task'})
+    if current == 'REVIEW' and target == 'IN_PROGRESS' and is_manager and not (body.reason or '').strip():
+        raise DomainError('RETURN_REASON_REQUIRED',422)
     if current == 'DONE' and target == 'IN_PROGRESS':
+        _require_member(c, actor, wid, row['person_id'])
         if not is_manager:
             raise DomainError('FORBIDDEN', 403, {'hint': 'Only a manager can reopen a finished task'})
         if not body.reason or not body.reason.strip():
@@ -409,6 +440,8 @@ def set_task_state(c, actor, wid, aid, tid, body):
         if unfinished and target != 'IN_PROGRESS':
             raise DomainError('PREDECESSOR_INCOMPLETE', 409, {'tasks': [u['id'] for u in unfinished]})
 
+    c.execute('INSERT INTO work_event(assignment_id,task_id,actor_id,action,reason) VALUES(%s,%s,%s,%s,%s)',
+              (aid,tid,actor,current+' → '+target,body.reason))
     c.execute(
         'UPDATE task SET state=%s, reopen_reason=%s, updated_at=now() WHERE id=%s',
         (target, body.reason if current == 'DONE' else row['reopen_reason'], tid),
@@ -424,6 +457,8 @@ def set_task_blocked(c, actor, wid, aid, tid, body):
     if not row:
         raise DomainError('NOT_FOUND', 404)
     _require_task_authority(c, actor, wid, row, 'block')
+    if row['state']=='DONE':
+        raise DomainError('INVALID_STATE_TRANSITION',409)
     if body.blocked and not (body.reason and body.reason.strip()):
         raise DomainError('INVALID_REQUEST', 422, [{'field': 'reason', 'type': 'required_when_blocked'}])
     c.execute(
@@ -508,6 +543,7 @@ def verify_evidence(c, actor, wid, aid, eid, verified):
 def delete_evidence(c, actor, wid, aid, eid):
     scope(c, actor, wid, aid, lock=True)
     _require_manager(c, actor, wid)
+    _record_replacement(c,actor,aid,eid,'移除成果')
     deleted = c.execute('DELETE FROM evidence WHERE id=%s AND assignment_id=%s', (eid, aid)).rowcount
     if not deleted:
         raise DomainError('NOT_FOUND', 404)
@@ -570,3 +606,20 @@ def coverage(c, actor, wid, aid):
         'covered': sum(1 for i in items if i['status'] == 'COVERED'),
     }
     return {'requirements': items, 'summary': summary}
+
+
+def _record_replacement(c,actor,aid,eid,action):
+    old = _load_evidence(c,aid,eid)
+    if old['verifiedAt']:
+        raise DomainError('UNVERIFY_FIRST',409)
+    c.execute('INSERT INTO work_event(assignment_id,actor_id,action,reason) VALUES(%s,%s,%s,%s)',
+              (aid,actor,action,eid+' '+old['url']))
+
+
+def replace_evidence(c,actor,wid,aid,eid,body):
+    scope(c,actor,wid,aid,manager=True,lock=True)
+    if not body.url.lower().startswith(('http://','https://')):
+        raise DomainError('INVALID_REQUEST',422)
+    _record_replacement(c,actor,aid,eid,'替换成果')
+    c.execute('UPDATE evidence SET url=%s,label=%s WHERE id=%s',(body.url,body.label,eid))
+    return _load_evidence(c,aid,eid)

@@ -34,18 +34,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCsrfToken(null)
       setMe(null)
     })
-    // The CSRF token lives only in memory and is never persisted, so after a
-    // page reload it is gone while the HttpOnly session cookie may still be
-    // valid. Treating that as "logged in" would show the app while every write
-    // fails with CSRF_FAILED — including logout.
-    //
-    // A CSRF-recovery endpoint would defeat the purpose of CSRF protection, so
-    // instead: if a session cookie exists but we hold no token, end the session
-    // and require a fresh login. The user re-enters the password; nothing they
-    // had typed is lost because this runs on page load only.
+    // Restore only this tab's credentials and recheck them with the server.
     if (!getCsrfToken()) {
-      // Best-effort: the server session may exist. It cannot be closed without
-      // a token, so it simply expires. We drop the local view of it.
       setMe(null)
       setCsrfToken(null)
       setLoading(false)
@@ -56,8 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const login = useCallback(async (loginName: string, password: string) => {
-    const result = await api.post<LoginResponse>(authApi.login, { login: loginName, password })
-    setCsrfToken(result.csrfToken)
+    const result = await api.post<LoginResponse & {slot:string}>(authApi.login, { login: loginName, password })
+    setCsrfToken(result.csrfToken,result.slot)
     await refresh()
   }, [refresh])
 

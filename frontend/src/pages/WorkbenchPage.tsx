@@ -1,3 +1,4 @@
+import { Manage } from './Manage'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -18,11 +19,11 @@ function condition(task: WorkItem, project: Assignment) {
   if (task.blocked) return task.blockedReason || '已阻塞'
   if (task.state === 'REVIEW') return '等待组长验收'
   const unfinished = project.tasks.filter(t => task.predecessors.includes(t.id) && t.state !== 'DONE')
-  if (unfinished.length) return '等待 ' + unfinished.map(t => t.personId + ' 完成「' + t.title + '」').join('、')
+  if (unfinished.length) return '可提前开始，提交前需等待 ' + unfinished.map(t => t.personId + ' 完成「' + t.title + '」').join('、')
   if (task.state === 'IN_PROGRESS') return '完成后提交验收'
   if (Date.parse(task.deadline) < Date.now()) return '已过截止时间'
   if (task.endAt && Date.parse(task.endAt) < Date.now()) return '计划时段已过，请更新进度'
-  return task.startAt ? '按计划开始' : '待组长发布计划'
+  return task.startAt ? '按计划开始' : '暂无正式计划，可以提前开始'
 }
 
 export function WorkbenchPage() {
@@ -35,7 +36,7 @@ export function WorkbenchPage() {
       <div className="row home-actions">
         {!!current && <select aria-label="当前作业" value={current.id} onChange={e => select(e.target.value)}>
           {assignments.map(a => <option key={a.id} value={a.id}>
-            {groups.find(g => g.id === a.workspaceId)?.name} · {a.title}
+            {groups.find(g => g.id === a.workspaceId)?.name} · {a.title}{a.lifecycle==="ACTIVE"?"":a.lifecycle==="ARCHIVED"?"（已归档）":"（已结束）"}
           </option>)}
         </select>}
         <button className="icon refresh" disabled={loading} aria-label="刷新工作台" title="刷新工作台" onClick={reload}><RefreshCw /></button>
@@ -63,7 +64,7 @@ function Project({ project: p, group, invite }: { project: Assignment; group: Gr
   const read = useCollection(p, manager, user)
   const [details, setDetails] = useState(false)
   const jobs = p.tasks
-  const todo = jobs.filter(t => t.state === 'TODO')
+  const todo = jobs.filter(t => (t.state === 'TODO' || (t.state !== 'DONE' && !t.startAt)))
   const review = jobs.filter(t => t.state === 'REVIEW')
   const mine = jobs.filter(t => t.personId === user && t.state !== 'DONE')
   const upcoming = mine.find(t => t.state === 'IN_PROGRESS') ?? mine.find(t => t.state === 'TODO') ?? mine[0]
@@ -78,6 +79,7 @@ function Project({ project: p, group, invite }: { project: Assignment; group: Gr
   const roster = () => setDetails(true)
   const openTask = (t: WorkItem) => navigate('/tasks', { state: { taskId: t.id } })
   const go = (url: string) => () => navigate(url)
+  const verified = p.requirementCount>0 && p.coveredCount===p.requirementCount && !p.unconfirmed
   const team = group.kind === 'GROUP'
   const stages = [
     ...(team ? [{ title: '邀请成员', detail: everyone + ' 人已加入', icon: Users, done: everyone > 1, run: invite }] : []),
@@ -88,10 +90,12 @@ function Project({ project: p, group, invite }: { project: Assignment; group: Gr
       icon: CalendarDays, done: !!jobs.length && (!todo.length || (!!calendars.length && !needsTime)), run: roster },
     { title: '排程发布', detail: read?.draft ? '草案待确认' : p.revision ? '已发布 v' + p.revision : '尚未发布',
       icon: CalendarClock, done: published && !read?.draft, run: go('/plans') },
-    { title: '验收交付', detail: review.length ? review.length + ' 项待验收' : finished + ' 项已验收',
+    { title: '任务验收', detail: review.length ? review.length + ' 项待验收' : finished + ' 项已验收',
       icon: CircleCheck, done: allDone, run: review.length ? () => openTask(review[0]) : go('/delivery') },
+    {title:'交付核验',detail:p.requirementCount?p.coveredCount+' / '+p.requirementCount+' 已核验':'尚未添加要求',icon:FileCheck2,done:verified,run:go('/delivery')},
   ]
   function nextAction() {
+    if (allDone && (!manager || (p.requirementCount && !p.unconfirmed))) return {label:verified?'查看交付材料':'检查交付材料',run:go('/delivery')}
     if (!manager) {
       if (!upcoming) return { label: '填写我的时间', run: go('/availability') }
       const personal = read?.calendar.get(user)
@@ -101,7 +105,7 @@ function Project({ project: p, group, invite }: { project: Assignment; group: Gr
       return { label: '查看我的任务', run: () => openTask(upcoming!) }
     }
     if (review.length) return { label: '验收任务', run: () => openTask(review[0]) }
-    if (allDone) return { label: '检查交付材料', run: go('/delivery') }
+    if (allDone) return {label:'补充或确认要求',run:go('/requirements')}
     if (team && everyone === 1 && !group.pending.length && !jobs.length) return { label: '邀请成员', run: invite }
     if (p.unconfirmed || (!p.requirementCount && !jobs.length)) return { label: '确认作业要求', run: go('/requirements') }
     if (!jobs.length) return { label: '分配第一项任务', run: assign }
@@ -110,8 +114,10 @@ function Project({ project: p, group, invite }: { project: Assignment; group: Gr
     return { label: published ? '查看正式计划' : '生成排程草案', run: go('/plans') }
   }
   const action = nextAction()
+  if (p.lifecycle!=='ACTIVE') return <Manage key={p.id} />
 
   return <>
+    <Manage key={p.id}/>
     <section className="card project-card">
       <div className="project-banner">
         <div className="project-info">
@@ -168,7 +174,7 @@ function WorkList({ project, user, manager }: { project: Assignment; user: strin
   const { assignments, select } = useBoard()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'team' | 'mine' | 'review'>(manager ? 'team' : 'mine')
-  const rows = assignments.flatMap(p => p.tasks.map(task => ({ p, task })))
+  const rows = assignments.filter(p=>p.lifecycle==="ACTIVE").flatMap(p => p.tasks.map(task => ({ p, task })))
   const personal = rows.filter(({ task }) => task.personId === user && task.state !== 'DONE')
     .sort((a,b) => Date.parse(a.task.startAt ?? a.task.deadline) - Date.parse(b.task.startAt ?? b.task.deadline))
   const team = rows.filter(({ p }) => p.id === project.id)

@@ -1,3 +1,4 @@
+import { api } from '../api/client'
 import { useState, type FormEvent } from 'react'
 import { WandSparkles } from 'lucide-react'
 import type { Interval } from '../api/types'
@@ -124,6 +125,11 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
       </form>
       {invalid && <p className="alert alert-error" role="alert">{invalid}</p>}
       {active && <p role="status">{'body' in active ? '正在提交…' : run?.status === 'RUNNING' ? '正在计算任务安排…' : '已受理，正在等待排程结果…'}</p>}
+      {pending && 'runId' in pending && <button type="button" onClick={async()=>{
+        try{await api.post(url+'/'+pending.runId+'/cancel')}
+        catch{alert('运行状态已变化或网络异常，请核对最新结果。')}
+        if(waiting) void send(pending)
+      }}>取消排程</button>}
       {waiting && pending ? (
         <div className="alert alert-warn" role="alert">
           {error || '上一次排程的结果尚未核实。请用原请求继续。'}

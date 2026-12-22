@@ -60,8 +60,11 @@ def needs_block(task, old):
 
 
 def fixed_task_ids(basis):
+    # Live snapshots can schedule remaining effort when work began before publication.
+    historical = {b['taskId'] for b in basis.get('oldBlocks', [])}
     return set(basis.get('keepTaskIds', [])) | {
         t['id'] for t in basis['tasks'] if t['state'] in ('DONE', 'IN_PROGRESS', 'REVIEW')
+        and (t['state']=='DONE' or t['id'] in historical or not basis.get('scheduleRemaining'))
     }
 
 

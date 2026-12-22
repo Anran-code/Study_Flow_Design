@@ -41,7 +41,7 @@ def snapshot(c, assignment, request, now):
     requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
     unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
     requirements = [x for x in requirements if x['confirmed']]
-    return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'busy': busy,
+    return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'scheduleRemaining': True, 'busy': busy,
                      'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
                      'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
                      'inputVersion': assignment['input_version'], 'basePlanRevisionId': assignment['current_revision_id']})

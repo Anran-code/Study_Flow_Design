@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
 
-const origin = 'http://127.0.0.1:5173'
+const origin = process.env.STUDYFLOW_TEST_ORIGIN || 'http://127.0.0.1:5173'
 const root = origin + '/api/workspaces/group-a/assignments/group-a-assignment'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const show = (page, text) => page.getByText(text, { exact: false }).first().waitFor()
@@ -19,6 +19,7 @@ async function login(browser, user) {
   const response = page.waitForResponse('**/auth/login')
   await page.click('button[type=submit]')
   await page.waitForURL('**/workbench')
+  await page.context().setExtraHTTPHeaders({'X-StudyFlow-Slot':await page.evaluate(()=>sessionStorage.getItem('sf.slot'))})
   return { page, csrf: (await (await response).json()).csrfToken }
 }
 

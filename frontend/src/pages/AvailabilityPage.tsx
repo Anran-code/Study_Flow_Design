@@ -41,6 +41,8 @@ interface DayCell {
   windows: Interval[]
 }
 
+import {toShanghaiInput} from '../lib/time'
+
 const SLOT_START_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
 
 function dayStateFor(dateKey: string, availability: Availability): DayCell {
@@ -68,11 +70,16 @@ function stateLabel(state: DayState): string {
 export function AvailabilityPage() {
   const { me } = useAuth()
   const { current } = useBoard()
-  const mine = current?.tasks.filter(t => t.personId === me?.personId && t.state === 'TODO') ?? []
+  const mine = current?.tasks.filter(t => t.personId === me?.personId && (t.state === 'TODO' || (t.state !== 'DONE' && !t.startAt))) ?? []
   const [availability, setAvailability] = useState<Availability | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [weekStart, setWeekStart] = useState(monday)
-  const [date, setDate] = useState(todayShanghai)
+  const viewKey = 'sf.view.'+me!.personId
+  const [weekStart, setWeekStart] = useState(()=>sessionStorage.getItem(viewKey)||monday())
+  const [date, setDate] = useState(()=>sessionStorage.getItem(viewKey+'.date')||todayShanghai())
+  useEffect(()=>{
+    sessionStorage.setItem(viewKey,weekStart)
+    sessionStorage.setItem(viewKey+'.date',date)
+  },[viewKey,weekStart,date])
 
   // Only the newest read may update the page. A slow failing focus refresh must
   // not overwrite a newer success (or the other way round) and make the error
@@ -151,7 +158,7 @@ export function AvailabilityPage() {
         <Link className="step-link" to="/plans">查看排程与计划 <ArrowRight /></Link>
       </header>
       {!!mine.length && <div className="row time-request">
-        <CalendarDays />本作业有 {mine.length} 项待开始任务，共 {formatDuration(mine.reduce((n,t) => n + t.durationSeconds, 0))}。
+        <CalendarDays />本作业有 {mine.length} 项待排任务，共 {formatDuration(mine.reduce((n,t) => n + t.durationSeconds, 0))}。
         最早截止于 {formatShanghai(new Date(Math.min(...mine.map(t => Date.parse(t.deadline)))).toISOString())}。
         保存后组长可查看忙闲情况。
       </div>}
@@ -220,7 +227,9 @@ function WeekEditor({ week, cells, availability, selectedDate, selectDate, navig
   week: string; cells: DayCell[]; availability: Availability; selectedDate: string
   selectDate: (date: string) => void; navigate: (date: string) => void; onSaved: () => Promise<void>
 }) {
-  const [edits, setEdits] = useState<Edits>({})
+  const draftKey='sf.week.'+useAuth().me!.personId
+  const [edits, setEdits] = useState<Edits>(()=>JSON.parse(sessionStorage.getItem(draftKey)||'{}'))
+  useEffect(()=>{sessionStorage.setItem(draftKey,JSON.stringify(edits))},[draftKey,edits])
   const [preview, setPreview] = useState<{ mode: Mode; result: AvailabilityPreviewResult } | null>(null)
   const [busy, setBusy] = useState<'preview' | 'saving' | null>(null)
   const [error, setError] = useState('')
@@ -443,10 +452,10 @@ function WeekEditor({ week, cells, availability, selectedDate, selectDate, navig
             {dirty && <button disabled={!!busy} onClick={() => { reset(); clearWeek() }}><RotateCcw />重置</button>}
           </div>
           <button disabled={!!busy || !canCopy || dirty} onClick={() => check('COPY')}><Copy />检查上周并预览</button>
-          <small>{dirty ? '预览后确认保存，或重置本周修改。' : canCopy ? '复用时仅填补未确认的日期。' : '上周未完整确认，暂时无法复用。'}</small>
+          <small>{dirty ? '修改保留在本标签页。请预览后保存，或重置本周修改。' : canCopy ? '复用时仅填补未确认的日期。' : '上周未完整确认，暂时无法复用。'}</small>
         </>}
       </section>
-      <SingleDayPanel weekDays={days} availability={availability} dateKey={selectedDate} setDateKey={selectDate}
+      <SingleDayPanel key={selectedDate} weekDays={days} availability={availability} dateKey={selectedDate} setDateKey={selectDate}
         locked={!!preview || !!busy || edited(selectedDate)} onSaved={onSaved} />
     </div>
     <details className="card saved-week">
@@ -471,9 +480,16 @@ function SingleDayPanel({
   availability: Availability
   onSaved: () => Promise<void>
 }) {
-  const [startTime, setStartTime] = useState('19:00')
-  const [endTime, setEndTime] = useState('21:00')
-  const [noTime, setNoTime] = useState(false)
+  const key='sf.day.'+useAuth().me!.personId+':'+dateKey
+  const [saved]=useState(()=>JSON.parse(sessionStorage.getItem(key)||'null'))
+  function initial(){
+    const ranges=dayStateFor(dateKey,availability).windows.map(w=>({
+      start:toShanghaiInput(w.startAt).slice(11),end:toShanghaiInput(w.endAt).slice(11)
+    }))
+    return ranges.length?ranges:[{start:'19:00',end:'21:00'}]
+  }
+  const [rows,setRows]=useState<{start:string;end:string}[]>(()=>saved?.rows??initial())
+  const [noTime,setNoTime]=useState<boolean>(()=>saved?.noTime??dayStateFor(dateKey,availability).state==='NO_TIME')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -481,14 +497,22 @@ function SingleDayPanel({
   // are no unsaved edits, or after the user has explicitly reviewed the newer
   // data — never automatically while they are typing. Submitting an edit with
   // the old version makes the server reject a silent overwrite with 409.
-  const [baseVersion, setBaseVersion] = useState(availability.availabilityVersion)
-  const [dirty, setDirty] = useState(false)
+  const [baseVersion, setBaseVersion] = useState<number>(saved?.baseVersion??availability.availabilityVersion)
+  const [dirty, setDirty] = useState(!!saved)
+  useEffect(()=>{
+    if(dirty)sessionStorage.setItem(key,JSON.stringify({rows,noTime,baseVersion}))
+    else sessionStorage.removeItem(key)
+  },[dirty,rows,noTime,key,baseVersion])
 
   const activeDate = dateKey
   useEffect(() => { setMessage(null); setError(null) }, [dateKey])
 
   useEffect(() => {
-    if (!dirty) setBaseVersion(availability.availabilityVersion)
+    if (!dirty) {
+      setBaseVersion(availability.availabilityVersion)
+      setRows(initial())
+      setNoTime(dayStateFor(dateKey,availability).state==='NO_TIME')
+    }
   }, [availability.availabilityVersion, dirty])
 
   const current = dayStateFor(activeDate, availability)
@@ -507,17 +531,12 @@ function SingleDayPanel({
     setMessage(null)
     setBusy(true)
     try {
-      const windows: Interval[] = noTime
-        ? []
-        : [
-            {
-              startAt: shanghaiInstant(activeDate, startTime),
-              endAt: shanghaiInstant(activeDate, endTime),
-            },
-          ]
-      if (!noTime && startTime >= endTime) {
-        setError('结束时间必须晚于开始时间')
-        setBusy(false)
+      const instant=(s:string)=>s.length===5?shanghaiInstant(dateKey,s):dateKey+'T'+s+'+08:00'
+      const windows:Interval[]=noTime?[]:rows.map(r=>({
+        startAt:instant(r.start),endAt:['00:00','00:00:00'].includes(r.end)?shanghaiInstant(addDays(dateKey,1),'00:00'):instant(r.end)
+      })).sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt))
+      if(windows.some((w,i)=>!(Date.parse(w.startAt)<Date.parse(w.endAt)) || (i>0 && Date.parse(w.startAt)<Date.parse(windows[i-1].endAt)))){
+        setError('请正确填写时段，结束须晚于开始，时段不能重叠。')
         return
       }
       // Replacing a single day must also extend coverage so the day becomes confirmed.
@@ -529,6 +548,7 @@ function SingleDayPanel({
         },
         windows,
       })
+      sessionStorage.removeItem(key)
       setDirty(false)
       setBaseVersion(result.availabilityVersion)
       setMessage(
@@ -582,7 +602,7 @@ function SingleDayPanel({
       <div className="form-row">
         <label>
           日期
-          <select value={activeDate} onChange={(e) => edit(() => setDateKey(e.target.value))}>
+          <select disabled={busy} value={activeDate} onChange={(e) => setDateKey(e.target.value)}>
             {weekDays.map((d) => (
               <option key={d} value={d}>
                 {d}
@@ -590,26 +610,16 @@ function SingleDayPanel({
             ))}
           </select>
         </label>
-        <label>
-          开始
-          <input
-            type="time"
-            value={startTime}
-            onChange={(e) => edit(() => setStartTime(e.target.value))}
-            disabled={noTime}
-          />
-        </label>
-        <label>
-          结束
-          <input
-            type="time"
-            value={endTime}
-            onChange={(e) => edit(() => setEndTime(e.target.value))}
-            disabled={noTime}
-          />
-        </label>
+        {!noTime && rows.map((row,i)=><div className="row" key={i}>
+          {(['start','end'] as const).map(k=><label key={k}>{k==='start'?'开始':'结束'}
+            <input disabled={busy} type="time" step="1" value={row[k]} onChange={e=>edit(()=>setRows(rows.map((r,j)=>i===j?{...r,[k]:e.target.value}:r)))}/>
+          </label>)}
+          <button disabled={busy} onClick={()=>edit(()=>setRows(rows.filter((_,j)=>i!==j)))}>删除时段</button>
+        </div>)}
+        {!noTime && <button disabled={busy} onClick={()=>edit(()=>setRows([...rows,{start:'',end:''}]))}>添加时段</button>}
+        <small>结束填 00:00 表示当日午夜。{dirty?'草稿已在本标签页按日期保留。':''}</small>
         <label className="checkbox">
-          <input type="checkbox" checked={noTime} onChange={(e) => edit(() => setNoTime(e.target.checked))} />
+          <input disabled={busy} type="checkbox" checked={noTime} onChange={(e) => edit(() => setNoTime(e.target.checked))} />
           当天明确无空
         </label>
       </div>
@@ -619,7 +629,8 @@ function SingleDayPanel({
 
       <div className="actions">
         <small>{locked ? '请先完成周历编辑。' : '保存会替换当天的全部时段。'}</small>
-        <button onClick={onSave} disabled={busy || needsReview || locked || (!noTime && (!startTime || !endTime))} title={needsReview ? '请先核对最新数据' : undefined}>
+        {dirty && <button disabled={busy} onClick={()=>{setDirty(false);setError(null)}}>放弃单日草稿</button>}
+        <button onClick={onSave} disabled={busy || needsReview || locked || (!noTime && !rows.length)} title={needsReview ? '请先核对最新数据' : undefined}>
           {busy ? '保存中…' : needsReview ? '请先核对最新数据' : '保存这一天'}
         </button>
       </div>

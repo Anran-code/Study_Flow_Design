@@ -40,14 +40,20 @@ export function TasksPage() {
   const [requirements, setRequirements] = useState<Requirement[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [initial, modify] = useState<Task>()
+  const [history, setHistory] = useState<{id:number;task_id:string;actor_id:string;action:string;reason:string;created_at:string}[]>([])
+  const root = collaborationApi.tasks(workspaceId,assignmentId)
+  const eventsUrl = '/api/workspaces/'+workspaceId+'/assignments/'+assignmentId+'/events'
   const [showForm, setShowForm] = useState(Boolean(location.state?.create))
 
   const load = useCallback(async () => {
     try {
-      const [t, r] = await Promise.all([
+      const [t, r, events] = await Promise.all([
         api.get<{ tasks: Task[] }>(collaborationApi.tasks(workspaceId, assignmentId)),
         api.get<{ requirements: Requirement[] }>(collaborationApi.requirements(workspaceId, assignmentId)),
+        api.get<typeof history>(eventsUrl),
       ])
+      setHistory(events)
       setTasks(t.tasks.map((task, i) => task.title ? task : { ...task, title: '未命名任务 ' + (i + 1) }))
       setReady(true)
       setRequirements(r.requirements)
@@ -55,7 +61,7 @@ export function TasksPage() {
     } catch (err) {
       setError(describe(err))
     }
-  }, [workspaceId, assignmentId])
+  }, [workspaceId, assignmentId, eventsUrl])
 
   useEffect(() => {
     void load()
@@ -82,12 +88,28 @@ export function TasksPage() {
     }
   }
 
-  async function advance(task: Task, sendBack = false) {
-    const next = sendBack ? 'IN_PROGRESS' : NEXT_STATE[task.state]
+  async function changeTask(task:Task, remove=false) {
+    if(remove && successors.length) return setError('请先解除后续依赖：'+successors.map(t=>t.title).join('、'))
+    if(remove && !confirm('确定删除误建的任务「'+task.title+'」？此操作无法撤销。')) return
+    const reason = remove || task.blocked ? '' : prompt('请填写阻塞原因')?.trim()
+    if(!remove && !task.blocked && !reason) return
+    setBusy(true)
+    try {
+      if(remove) await api.del(root+'/'+task.id)
+      else await api.post(root+'/'+task.id+'/block',{blocked:!task.blocked,reason})
+      await load()
+    } catch(err){setError(describe(err))} finally{setBusy(false)}
+  }
+
+  async function advance(task: Task, back?:Task['state']) {
+    const next = back || NEXT_STATE[task.state]
+    const explain = back && manager && task.state !== 'IN_PROGRESS'
+    const reason = explain ? prompt('请填写退回或重开理由（最多 500 字）')?.trim() : ''
+    if(explain && !reason) return
     if (!next) return
     setBusy(true)
     try {
-      await api.post(collaborationApi.taskState(workspaceId, assignmentId, task.id), { state: next })
+      await api.post(collaborationApi.taskState(workspaceId, assignmentId, task.id), { state: next, reason })
       await load()
     } catch (err) {
       setError(describe(err))
@@ -97,7 +119,8 @@ export function TasksPage() {
   }
 
   const meId = me!.personId
-  const manager = canManage(role)
+  const writable = project.lifecycle === 'ACTIVE'
+  const manager = writable && canManage(role)
   const stages = useMemo(() => stagesFor(tasks), [tasks])
   const ordered = stages.flat()
   const myTasks = ordered.filter(t => t.personId === meId)
@@ -105,11 +128,11 @@ export function TasksPage() {
   const byId = new Map(tasks.map(t => [t.id, t]))
   const active = source.find(t => t.id === picked)
     ?? myTasks.find(t => t.state !== 'DONE') ?? source.find(t => t.state !== 'DONE') ?? source[0]
-  const planned = project.tasks.find(t => t.id === active?.id)
+  const planned = project.tasks.find(t => t.id === active?.id && t.personId === active?.personId)
   const done = tasks.filter(t => t.state === 'DONE').length
   const waiting = active?.predecessors.filter(id => byId.get(id)?.state !== 'DONE') ?? []
   const next = active ? NEXT_STATE[active.state] : null
-  const allowed = active && (manager || (active.personId === meId && active.state !== 'REVIEW'))
+  const allowed = active && writable && (manager || (active.personId === meId && active.state !== 'REVIEW'))
   const successors = tasks.filter(t => t.predecessors.includes(active?.id))
   const related = requirements.filter(r => active?.requirementIds.includes(r.id))
 
@@ -146,16 +169,17 @@ export function TasksPage() {
           <h1>任务与依赖</h1>
           <p className="muted">箭头指向后续任务。选中任务，查看前置条件或更新进度。</p>
         </div>
-        <button className="primary" onClick={() => { setError(null); setShowForm(true) }}><Plus />新增任务</button>
+        <button className="primary" disabled={!writable} onClick={() => { setError(null); setShowForm(true) }}><Plus />新增任务</button>
       </header>
 
       {error && !(showForm && ready) && <div className="alert alert-error between" role="alert">{error}
         <button onClick={() => ready ? setError(null) : void load()}>{ready ? '关闭' : '重试'}</button>
       </div>}
-      {showForm && ready && <Dialog title="新增任务" close={() => { setShowForm(false); setError(null) }}>
-        <TaskForm workspaceId={workspaceId} assignmentId={assignmentId}
+      {writable && showForm && ready && <Dialog title={initial?"编辑任务":"新增任务"} close={() => { modify(undefined); setShowForm(false); setError(null) }}>
+        <TaskForm initial={initial} workspaceId={workspaceId} assignmentId={assignmentId}
           requirements={requirements} existing={tasks} error={error}
           onCreated={(id) => {
+            modify(undefined)
             setPicked(id)
             setMine(false)
             setShowForm(false)
@@ -201,7 +225,7 @@ export function TasksPage() {
           <div className="between">
             <div className="row"><h2>{active.title}</h2><TaskStatus task={active} /></div>
             <div className="row">
-            {manager && active.state === 'REVIEW' && <button disabled={busy || active.blocked} onClick={() => advance(active, true)}>退回修改</button>}
+            {manager && active.state === 'REVIEW' && <button disabled={busy || active.blocked} onClick={() => advance(active, 'IN_PROGRESS')}>退回修改</button>}
             {next && allowed && <button className="primary" onClick={() => advance(active)}
               disabled={busy || editing === active.id || active.blocked || (waiting.length > 0 && active.state !== 'TODO')}>
               {active.state === 'TODO' ? '开始任务' : active.state === 'IN_PROGRESS' ? '提交验收' : '验收通过'}<ArrowRight />
@@ -213,7 +237,7 @@ export function TasksPage() {
             {planned?.startAt && <strong>正式安排　{taskTime(planned)}</strong>}
             <span><CalendarDays />{formatShanghai(active.deadline)} 截止</span>
             <span><Clock3 />{formatDuration(active.durationSeconds)}</span>
-            {active.state === 'TODO' && allowed && editing !== active.id && <button className="link" disabled={busy} onClick={() => setEditing(active.id)}><PencilLine />修改工时</button>}
+            {(active.state === 'TODO' || (active.state==='IN_PROGRESS' && !planned?.startAt)) && allowed && editing !== active.id && <button className="link" disabled={busy} onClick={() => setEditing(active.id)}><PencilLine />修改工时</button>}
           </div>
           {editing === active.id && <form className="row duration-edit" onSubmit={(e) => {
             e.preventDefault()
@@ -225,7 +249,7 @@ export function TasksPage() {
             <button type="button" disabled={busy} onClick={() => setEditing(null)}>取消</button>
             <small>修改会使旧草案过期，正式计划需重新排程。</small>
           </form>}
-          {active.blocked ? <p className="alert alert-warn">任务已阻塞，解除后才能推进。</p> :
+          {active.blocked ? <p className="alert alert-warn">任务已阻塞，解除后才能推进。{active.blockedReason}</p> :
             waiting.length > 0 ? <p className="notice">还有 {waiting.length} 项前置任务未完成，全部完成后才能验收。</p> :
             active.state === 'REVIEW' && !manager && <p className="notice">已提交，等待管理者验收。</p>}
           <div className="relations">
@@ -233,6 +257,16 @@ export function TasksPage() {
             <div><small>后续任务</small>{successors.length ? successors.map(t => relatedTask(t.id)) : '无'}</div>
             {related.length > 0 && <div><small>关联要求</small>{related.map(r => <span key={r.id}>{r.text}</span>)}</div>}
           </div>
+          <div className="row">
+            {active.state==='TODO' && allowed && <button disabled={busy} onClick={()=>{modify(active);setShowForm(true)}}>编辑任务</button>}
+            {active.state==='TODO' && manager && <button disabled={busy} onClick={()=>changeTask(active,true)}>删除任务</button>}
+            {active.state==='IN_PROGRESS' && allowed && <button disabled={busy} onClick={()=>advance(active,'TODO')}>撤销开始</button>}
+            {active.state==='REVIEW' && active.personId===meId && <button disabled={busy || active.blocked} onClick={()=>advance(active,'IN_PROGRESS')}>撤回验收</button>}
+            {active.state==='DONE' && manager && <button disabled={busy} onClick={()=>advance(active,'IN_PROGRESS')}>重开任务</button>}
+            {active.state!=='DONE' && (manager || active.personId===meId) && <button disabled={busy} onClick={()=>changeTask(active)}>{active.blocked?'解除阻塞':'标记阻塞'}</button>}
+          </div>
+          {active.state!=='DONE' && <p className="muted">{waiting.length>0 && '可以提前开始，前置任务完成后才能提交验收。'}{planned?.startAt?'修改排程信息后请重新生成计划。':'首次排程按剩余工时预留时间，待验收任务也会预留。'}</p>}
+          {history.filter(h=>h.task_id===active.id).map(h=><p key={h.id}>{formatShanghai(h.created_at)} · {h.actor_id} · {h.action}　{h.reason}</p>)}
           <TaskEvidence key={active.id} task={active} />
         </section>}
         <div className="between"><Link to="/workbench">← 返回工作台查看时间收集与验收进度</Link>
@@ -243,6 +277,7 @@ export function TasksPage() {
 }
 
 function TaskForm({
+  initial,
   workspaceId,
   assignmentId,
   requirements,
@@ -251,6 +286,7 @@ function TaskForm({
   error,
   onError,
 }: {
+  initial?:Task
   workspaceId: string
   assignmentId: string
   requirements: Requirement[]
@@ -259,15 +295,15 @@ function TaskForm({
   onCreated: (id: string) => void
   onError: (message: string) => void
 }) {
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(initial?.title ?? '')
   const { me } = useAuth()
   const { group, assignment } = useAssignmentContext()
-  const [personId, setPersonId] = useState(me!.personId)
-  const [hours, setHours] = useState('2')
+  const [personId, setPersonId] = useState(initial?.personId ?? me!.personId)
+  const [hours, setHours] = useState(String(initial?initial.durationSeconds/3600:2))
   const limit = assignment.deadline ? toShanghaiInput(assignment.deadline) : undefined
-  const [deadline, setDeadline] = useState(() => limit ?? addDays(todayShanghai(), 7) + 'T23:59:00')
-  const [predecessors, setPredecessors] = useState<string[]>([])
-  const [requirementIds, setRequirementIds] = useState<string[]>([])
+  const [deadline, setDeadline] = useState(() => initial ? toShanghaiInput(initial.deadline) : limit ?? addDays(todayShanghai(), 7) + 'T23:59:00')
+  const [predecessors, setPredecessors] = useState<string[]>(initial?.predecessors ?? [])
+  const [requirementIds, setRequirementIds] = useState<string[]>(initial?.requirementIds ?? [])
   const [busy, setBusy] = useState(false)
 
   async function submit() {
@@ -282,7 +318,7 @@ function TaskForm({
     }
     setBusy(true)
     try {
-      const result = await api.post<Task>(collaborationApi.tasks(workspaceId, assignmentId), {
+      const result = await (initial?api.patch:api.post)<Task>(collaborationApi.tasks(workspaceId, assignmentId)+(initial?"/"+initial.id:""), {
         title: title.trim(),
         personId: personId.trim(),
         durationSeconds,
@@ -302,17 +338,17 @@ function TaskForm({
     <form className="create-task" onSubmit={e => { e.preventDefault(); void submit() }}>
       <label>任务名称<input required autoFocus value={title} placeholder="例如，整理实验图表" onChange={e => setTitle(e.target.value)} /></label>
       <div className="form-row">
-        <label>负责人<select required value={personId} onChange={e => setPersonId(e.target.value)}>
+        <label>负责人<select disabled={!canManage(group.role)} required value={personId} onChange={e => setPersonId(e.target.value)}>
           {group.members.map(m => <option key={m.id} value={m.id}>{m.login}{m.id === me?.personId && '（我）'}</option>)}
         </select></label>
         <label>预计工时（小时）<input type="number" required min="0" step="any" max="24" value={hours} onChange={e => setHours(e.target.value)} /></label>
         <label>截止时间（北京时间）<input type="datetime-local" step="1" max={limit} required value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
       </div>
-      <Choices label="前置任务" options={existing.map(t => ({ id: t.id, text: t.title }))} selected={predecessors} change={setPredecessors} />
+      <Choices label="前置任务" options={existing.filter(t=>t.id!==initial?.id).map(t => ({ id: t.id, text: t.title }))} selected={predecessors} change={setPredecessors} />
       <Choices label="关联要求" options={requirements} selected={requirementIds} change={setRequirementIds} />
       {error && <p role="alert" className="alert alert-error">{error}</p>}
       <div className="between"><small>新增任务会使旧草案过期。</small>
-        <button className="primary" disabled={busy}>{busy ? '保存中…' : '创建任务'}</button>
+        <button className="primary" disabled={busy}>{busy ? '保存中…' : initial?'保存修改':'创建任务'}</button>
       </div>
     </form>
   )
@@ -348,6 +384,7 @@ function describe(err: unknown): string {
       return '重新打开已完成任务必须填写理由。'
     case 'FORBIDDEN':
       return '只有小组管理者可以验收任务。'
+    case 'TASK_HAS_HISTORY': return '任务已有计划、成果或状态记录，不能删除。'
     case 'TASK_HAS_DEPENDENTS':
       return '还有任务依赖它，不能删除。'
     case 'NOT_FOUND':

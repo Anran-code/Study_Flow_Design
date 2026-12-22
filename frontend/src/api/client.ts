@@ -54,6 +54,7 @@ export type ApiErrorCode =
   | 'ALREADY_MEMBER'
   | 'ALREADY_INVITED'
   | 'ACCOUNT_NOT_FOUND'
+  | 'TASK_HAS_HISTORY'
   | 'UNKNOWN'
 
 export class ApiError extends Error {
@@ -78,12 +79,21 @@ export class ApiError extends Error {
   }
 }
 
-let csrfToken: string | null = null
+let slot = sessionStorage.getItem('sf.slot')
+let csrfToken = slot && sessionStorage.getItem('sf.csrf')
 /** Notified when the server says the session is gone, so the app can route to login. */
 let onUnauthenticated: (() => void) | null = null
 
-export function setCsrfToken(token: string | null): void {
+export function setCsrfToken(token: string | null, id?: string): void {
+  slot = id || null
   csrfToken = token
+  if (slot && token) {
+    sessionStorage.setItem('sf.slot', slot)
+    sessionStorage.setItem('sf.csrf', token)
+  } else {
+    sessionStorage.removeItem('sf.slot')
+    sessionStorage.removeItem('sf.csrf')
+  }
 }
 
 export function getCsrfToken(): string | null {
@@ -107,12 +117,15 @@ interface RequestOptions {
  * The backend's login route checks Origin instead (see backend/app/main.py);
  * requiring a token here would make login impossible.
  */
-const CSRF_EXEMPT = new Set(['/api/auth/login'])
+const CSRF_EXEMPT = new Set(['/api/auth/login','/api/auth/register','/api/auth/recover'])
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
 
+  const identity = slot
+  if (path === '/api/auth/login') headers['X-StudyFlow-Tab'] = '1'
+  else if (identity) headers['X-StudyFlow-Slot'] = identity
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET' && !CSRF_EXEMPT.has(path)) {
     if (!csrfToken) throw new ApiError(403, { error: { code: 'CSRF_FAILED' } })
@@ -134,6 +147,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(0)
   }
 
+  if (identity !== slot) throw new DOMException('Session changed','AbortError')
   if (response.status === 204) return undefined as T
 
   const text = await response.text()

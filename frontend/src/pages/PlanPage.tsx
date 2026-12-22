@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, RefreshCw, Check, History, CalendarRange } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Timeline } from './Timeline'
 import { ApiError, api } from '../api/client'
 import { collaborationApi, plansApi } from '../api/endpoints'
@@ -83,6 +83,17 @@ export function PlanPage({
 }) {
   const { me } = useAuth()
   const [nextTask, setNextTask] = useState<Block | null>(null)
+  const [params] = useSearchParams()
+  const revision = params.get('revision')
+  const [historical,view] = useState<PlanDetail|null>(null)
+  useEffect(()=>{
+    view(null)
+    if (!revision) return
+    const controller=new AbortController()
+    api.get<PlanDetail>(plansApi.detail(workspaceId,assignmentId,revision),{signal:controller.signal})
+      .then(view).catch(()=>{if(!controller.signal.aborted) alert('无法打开历史版本，请刷新核对。')})
+    return ()=>controller.abort()
+  },[workspaceId,assignmentId,revision])
   const [chosen, setChosen] = useState(canConfirm ? '' : 'current')
   const [plans, setPlans] = useState<PlansResponse | null>(null)
   const [proposals, setProposals] = useState<ProposalView[]>([])
@@ -279,7 +290,14 @@ export function PlanPage({
           </div>}
           <div className="confirm-bar between">
             <span>{detail ? '确认后将替换当前正式计划。' : '草案尚未生效，确认后才会占用时段。'}{canConfirm && '本次确认包含全部 ' + draft.blocks.length + ' 项安排。'}</span>
-            {canConfirm && <button className="primary" disabled={loading || loadFailed || busy || !!failure?.retry}
+            {canConfirm && <button disabled={loading||busy||!!failure?.retry} onClick={async()=>{
+              if(!confirm('撤回此草案？已发布的计划不受影响。'))return
+              setBusy(true)
+              try{await api.post(plansApi.proposals(workspaceId,assignmentId)+'/'+draft.proposalId+'/withdraw')}
+              catch{alert('草案状态可能已变化，请核对最新结果。')}
+              finally{await load();setBusy(false)}
+            }}>撤回草案</button>}
+            {canConfirm && <button className="primary"  disabled={loading || loadFailed || busy || !!failure?.retry}
               onClick={() => { window.scrollTo({ top: 0 }); void submit({
                 key: crypto.randomUUID(),
                 body: { proposalId: draft.proposalId, expectedBasisToken: draft.basisToken, expectedBasePlanRevisionId: draft.basePlanRevisionId },
@@ -319,11 +337,15 @@ export function PlanPage({
         </section>
       )}
 
+      {historical && <section className="card">
+        <h2>版本 v{historical.revision.number} · {historical.current?'当前计划':'历史记录'}</h2>
+        {historical.blocks.map(b=><p key={b.task_id}>{titles.get(b.task_id)} · {b.person_id} · {formatShanghai(b.start_at)} – {formatShanghai(b.end_at)}</p>)}
+      </section>}
       {!!plans?.revisions.length && <details className="card history">
         <summary><History />历史版本（{plans.revisions.length}）<ChevronDown /></summary>
         {plans.revisions.slice().reverse().map(r => (
           <div className="space-row row" key={r.id}>
-            <strong>v{r.number}</strong> {formatShanghai(r.confirmed_at)} · {r.confirmed_by}
+            <Link to={'/plans?revision='+encodeURIComponent(r.id)}>查看 v{r.number}</Link> {formatShanghai(r.confirmed_at)} · {r.confirmed_by}
             {r.id === plans.currentRevisionId && <span className="chip chip-ok">当前</span>}
           </div>
         ))}

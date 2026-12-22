@@ -46,6 +46,9 @@ def prepare(basis):
             errors.append({'code': 'UNKNOWN_FIXED_TASK', 'taskId': tid})
     for tid, t in tasks.items():
         cal = basis['calendars'].get(t['person_id'])
+        # Historical completed tasks survive a member leaving the group.
+        if not cal and t['state']=='DONE' and tid in old:
+            cal = {'windows': [], 'coverage': []}
         if not cal:
             errors.append({'code': 'INVALID_MEMBER', 'taskId': tid})
             continue

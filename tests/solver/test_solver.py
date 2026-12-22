@@ -151,3 +151,19 @@ def test_proofs_against_small_exhaustive_oracle():
                 feasible=True;break
         result=solve(b)
         if feasible:assert result['kind']!='INFEASIBLE',result
+
+
+@pytest.mark.parametrize('algorithm',['LIGHTWEIGHT','CP_SAT'])
+@pytest.mark.parametrize('state',['IN_PROGRESS','REVIEW'])
+def test_remaining_effort_before_publication(algorithm,state):
+    b=basis()
+    b['scheduleRemaining']=True
+    b['tasks'][0]['state']=state
+    result=solve(b,algorithm)
+    assert result['kind']=='FEASIBLE'
+    assert not validate_candidate(b,result['candidateBlocks'])
+    b['oldBlocks']=result['candidateBlocks']
+    new=solve(b,algorithm)
+    assert new['kind']=='FEASIBLE'
+    original=next(x for x in result['candidateBlocks'] if x['taskId']==b['tasks'][0]['id'])
+    assert dict(original,fixed=True) in new['candidateBlocks']

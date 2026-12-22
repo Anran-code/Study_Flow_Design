@@ -16,7 +16,7 @@ def session_actor(c,token,csrf=None,write=False):
     if not row or row['expires_at']<=datetime.now(timezone.utc):raise DomainError('UNAUTHENTICATED',401)
     if write and not hmac.compare_digest(row['csrf'],csrf or ''):raise DomainError('CSRF_FAILED',403)
     return row['person_id']
-def scope(c,actor,wid,aid=None,manager=False,lock=False):
+def scope(c,actor,wid,aid=None,manager=False,lock=False,lifecycle=False):
     w=c.execute('SELECT * FROM workspace WHERE id=%s'+(' FOR UPDATE' if lock else ''),(wid,)).fetchone()
     m=c.execute('SELECT role FROM membership WHERE workspace_id=%s AND person_id=%s',(wid,actor)).fetchone()
     if not w or not m:raise DomainError('NOT_FOUND',404)
@@ -24,5 +24,7 @@ def scope(c,actor,wid,aid=None,manager=False,lock=False):
     if aid:
         a=c.execute('SELECT * FROM assignment WHERE id=%s AND workspace_id=%s'+(' FOR UPDATE' if lock else ''),(aid,wid)).fetchone()
         if not a:raise DomainError('NOT_FOUND',404)
+        if lock and not lifecycle and a['lifecycle'] != 'ACTIVE':
+            raise DomainError('ASSIGNMENT_READ_ONLY',409)
         return a
     return w

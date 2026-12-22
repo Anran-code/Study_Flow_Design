@@ -16,7 +16,8 @@ import { useAssignmentContext } from '../app/useAssignmentContext'
  * (BR-02), so the list shows both and never hides the difference.
  */
 export function RequirementsPage() {
-  const { workspaceId, assignmentId, role } = useAssignmentContext()
+  const { workspaceId, assignmentId, role, assignment } = useAssignmentContext()
+  const writable = assignment.lifecycle === 'ACTIVE'
   const [onlyPending, setOnlyPending] = useState(false)
   const [ready, setReady] = useState(false)
   const [requirements, setRequirements] = useState<Requirement[]>([])
@@ -69,6 +70,27 @@ export function RequirementsPage() {
     }
   }
 
+  async function revise(item:Requirement, remove=false) {
+    const base=collaborationApi.requirements(workspaceId,assignmentId)
+    setBusy(true)
+    try{
+      if(remove){
+        const {tasks}=await api.get<{tasks:{title:string;requirementIds:string[]}[]}>(collaborationApi.tasks(workspaceId,assignmentId))
+        const links=tasks.filter(t=>t.requirementIds.includes(item.id))
+        if(links.length) return setError('请先解除任务关联：'+links.map(t=>t.title).join('、'))
+        if(!confirm('确定删除要求「'+item.text+'」？')) return
+        await api.del(base+'/'+item.id)
+      }else{
+        const text=prompt('修改后请重新确认要求',item.text)?.trim()
+        if(!text)return
+        const origin=item.source==='ORIGINAL'?prompt('原文出处',item.origin||'')?.trim():undefined
+        if(item.source==='ORIGINAL'&&!origin)return
+        await api.patch(base+'/'+item.id,{text,origin})
+      }
+      await load()
+    }catch(err){setError(describe(err))}finally{setBusy(false)}
+  }
+
   async function onToggleConfirm(req: Requirement) {
     setBusy(true)
     try {
@@ -105,7 +127,7 @@ export function RequirementsPage() {
           <div className="progress"><Meter done={confirmed} total={requirements.length} />已确认 {confirmed} / {requirements.length}</div>
         </div>
         {pending > 0 && <div className="alert alert-warn" role="status">
-          还有 {pending} 项要求待确认。{canManage(role) ? '请核对后逐项确认。' : '请联系管理者确认。'}已有正式计划不受影响。
+          还有 {pending} 项要求待确认。{writable && canManage(role) ? '请核对后逐项确认。' : '请联系管理者确认。'}已有正式计划不受影响。
         </div>}
         {!visible.length && <p className="muted">{onlyPending ? '没有待确认的要求。' : '还没有要求，请在下方添加。'}</p>}
         {visible.map(r => <div className="check-row" key={r.id}>
@@ -113,13 +135,17 @@ export function RequirementsPage() {
           <div><strong>{r.text}</strong>
             <small>{r.source === 'ORIGINAL' ? '原文 · ' + r.origin : '用户补充'} · {r.confirmed ? '已确认' : '待确认'}</small>
           </div>
-          {canManage(role) && <button className={r.confirmed ? 'quiet' : 'primary'} disabled={busy} onClick={() => onToggleConfirm(r)}>
+          {writable && canManage(role) && !r.confirmed && <div className="row">
+            <button disabled={busy} onClick={()=>revise(r)}>编辑</button>
+            <button disabled={busy} onClick={()=>revise(r,true)}>删除</button>
+          </div>}
+          {writable && canManage(role) && <button className={r.confirmed ? 'quiet' : 'primary'} disabled={busy} onClick={() => onToggleConfirm(r)}>
             {r.confirmed ? '取消确认' : <><Check />确认</>}
           </button>}
         </div>)}
       </section>}
 
-      <section className="card add-req">
+      {writable && <section className="card add-req">
         <h2><Plus />新增要求</h2>
         <div className="form-row">
           <label className="requirement-text">
@@ -143,7 +169,7 @@ export function RequirementsPage() {
             {busy ? '保存中…' : '添加要求'}
           </button>
         </div>
-      </section>
+      </section>}
     </div>
   )
 }
@@ -151,7 +177,8 @@ export function RequirementsPage() {
 function describe(err: unknown): string {
   if (!(err instanceof ApiError)) return '操作失败'
   if (err.code === 'FORBIDDEN') return '只有小组管理者可以确认要求。'
-  if (err.code === 'REQUIREMENT_CONFIRMED') return '已确认的要求不能直接修改，请新增一条要求。'
+  if (err.code === 'REQUIREMENT_CONFIRMED') return '请先取消确认再修改。'
+  if (err.code === 'REQUIREMENT_IN_USE') return '任务或成果仍在引用这条要求，请先解除关联。'
   if (err.isAmbiguous) return '请求没有收到响应，请刷新确认是否已保存。'
   return `操作失败（${err.code}）`
 }

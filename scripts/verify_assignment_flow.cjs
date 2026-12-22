@@ -10,7 +10,7 @@ const title = '三人作业流程验证'
 const errors = []
 
 async function login(browser, login) {
-  const p = await browser.newPage({ viewport: { width: 1366, height: 900 }, timezoneId: 'UTC' })
+  const p = await browser.newPage()
   p.setDefaultTimeout(13000)
   p.on('pageerror', e => errors.push(e.message))
   p.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()) })
@@ -57,7 +57,9 @@ async function giveTime(p) {
 
 async function run(browser) {
   const leader = await login(browser, 'yong')
-  const snapshot = async () => (await leader.request.get(origin + '/api/me/workbench')).json()
+  const snapshot = () => leader.evaluate(async () => (await fetch('/api/me/workbench', {
+    headers:{'X-StudyFlow-Slot':sessionStorage.getItem('sf.slot')}
+  })).json())
   assert.equal((await snapshot()).assignments.length, 2, 'Requires a freshly seeded isolated database')
   await button(leader, '新建作业').click()
   const modal = leader.getByRole('dialog')
@@ -134,6 +136,7 @@ async function run(browser) {
   await nav(leader, 'workbench')
   await button(leader, '验收任务').click()
   await leader.getByText('首版报告').waitFor()
+  leader.once('dialog', dialog=>dialog.accept('请补充图表来源'))
   await button(leader, '退回修改').click()
   await button(leader, '提交验收').waitFor()
   await nav(li, 'workbench')
@@ -163,7 +166,22 @@ async function run(browser) {
     await leader.locator('.task-detail .state-DONE').waitFor()
   }
   await nav(leader, 'workbench')
-  await button(leader, '检查交付材料').waitFor()
+  await button(leader, '结束作业').waitFor()
+  await leader.reload()
+  await button(leader, '结束作业').waitFor()
+  leader.once('dialog',d=>d.accept())
+  await button(leader,'结束作业').click()
+  await button(leader,'归档').waitFor()
+  leader.once('dialog',d=>d.accept())
+  await button(leader,'归档').click()
+  await leader.getByText(/已归档 · yong/).waitFor()
+  leader.once('dialog',d=>d.accept('核对归档材料'))
+  await button(leader,'重开作业').click()
+  await button(leader,'结束作业').waitFor()
+  await button(li,'退出登录').click()
+  await li.waitForURL('**/login')
+  await leader.reload()
+  await button(leader,'结束作业').waitFor()
   assert.ok((await project()).tasks.every(t => t.state === 'DONE'))
   assert.equal((await snapshot()).assignments.filter(a => a.title !== title).flatMap(a => a.tasks).length, 2)
   assert.deepEqual(errors, [])
@@ -173,6 +191,6 @@ async function run(browser) {
 async function main() {
   assert.ok(process.env.STUDYFLOW_DEMO_PASSWORD && origin, 'Set isolated credentials and STUDYFLOW_TEST_ORIGIN')
   const browser = await chromium.launch({ executablePath: process.env.STUDYFLOW_CHROME })
-  try { await run(browser) } finally { await browser.close() }
+  try { await run(await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'UTC' })) } finally { await browser.close() }
 }
 main().catch(err => { console.error(err); process.exitCode = 1 })

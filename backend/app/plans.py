@@ -29,7 +29,7 @@ def confirm(actor,wid,aid,key,body,fault=None):
         # Locks acquired; reread authoritative input.
         assignment=c.execute('SELECT * FROM assignment WHERE id=%s',(aid,)).fetchone()
         if (p['basis_token']!=body.expectedBasisToken or p['base_revision_id']!=body.expectedBasePlanRevisionId or p['base_revision_id']!=assignment['current_revision_id'] or p['input_version']!=assignment['input_version']):raise DomainError('STALE_PROPOSAL')
-        task_people={r['person_id'] for r in c.execute('SELECT DISTINCT person_id FROM task WHERE assignment_id=%s',(aid,)).fetchall()}
+        task_people={r['person_id'] for r in c.execute("SELECT DISTINCT person_id FROM task WHERE assignment_id=%s AND state<>'DONE'",(aid,)).fetchall()}
         if not task_people.issubset(set(p['calendar_versions'])):raise DomainError('CONSTRAINT_VIOLATION',422,{'violations':['INCOMPLETE_BASIS']})
         for person,version in p['calendar_versions'].items():
             r=c.execute('SELECT version FROM calendar WHERE person_id=%s',(person,)).fetchone()

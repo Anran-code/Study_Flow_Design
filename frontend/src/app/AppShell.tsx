@@ -1,57 +1,92 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, BookOpen, LayoutDashboard, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, GitFork, Layers, LogOut, Menu, ChevronDown, X } from 'lucide-react'
 import { canManage, useAuth } from '../auth/AuthContext'
+import { useBoard } from './WorkbenchContext'
+import { Brand, Dialog, Person } from './Shared'
+
+const routes = [
+  { to: '/workbench', Icon: LayoutDashboard, title: '作业工作台', hint: '创建或切换作业，邀请同学，查看待办与验收进度。' },
+  { to: '/availability', Icon: CalendarDays, title: '我的可用时间', hint: '填好自己有空的时段，让系统知道什么时候能安排任务。' },
+  { to: '/requirements', Icon: FileCheck2, title: '作业要求确认', hint: '录入作业要求，管理者逐项确认后才能排程。' },
+  { to: '/tasks', Icon: GitFork, title: '任务与依赖', hint: '拆分任务，指定负责人、工时和先后顺序。' },
+  { to: '/plans', Icon: CalendarRange, title: '排程与计划确认', hint: '管理者生成草案并确认，成员按生效计划推进任务。' },
+  { to: '/delivery', Icon: ClipboardCheck, title: '交付完整性检查', hint: '按要求检查缺失的材料，打开证据后再核验。' },
+]
 
 export function AppShell() {
-  const { me, logout, roleIn } = useAuth()
+  const { me, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { current, assignments, group, groups, select, invitations } = useBoard()
+  const role = group?.role ?? null
+  const [guide, setGuide] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [spaces, setSpaces] = useState(false)
 
   async function onLogout() {
     await logout()
     navigate('/login', { replace: true })
   }
 
-  const workspaces = me?.memberships ?? []
-
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <strong>StudyFlow</strong>
-          <span className="muted">第 24 组 · Part III</span>
-        </div>
-
-        <nav>
-          <NavLink to="/availability">我的可用时间</NavLink>
-          <NavLink to="/plans">排程与计划确认</NavLink>
-          <NavLink to="/requirements">作业要求确认</NavLink>
-          <NavLink to="/tasks">任务与依赖</NavLink>
-          <NavLink to="/delivery">交付完整性检查</NavLink>
-        </nav>
-
-        <div className="workspaces">
-          <h4>我的空间</h4>
-          {workspaces.length === 0 && <p className="muted">未加入任何空间</p>}
-          {workspaces.map((w) => (
-            <div key={w.workspace_id} className="workspace-row">
-              <code>{w.workspace_id}</code>
-              <span className={`role role-${w.role.toLowerCase()}`}>
-                {w.role === 'LEADER' || w.role === 'OWNER' ? '管理者' : '成员'}
-              </span>
-              {canManage(roleIn(w.workspace_id)) && <span className="muted tiny">可确认</span>}
+      <div className="mobile-bar"><Brand /><button className="icon" aria-label="打开导航" onClick={() => setMenu(true)}><Menu /></button></div>
+      {menu && <div className="scrim" onClick={() => setMenu(false)} />}
+      <aside className={'sidebar' + (menu ? ' open' : '')}>
+        <div className="between"><Brand /><button className="icon menu-close" aria-label="关闭导航" onClick={() => setMenu(false)}><X /></button></div>
+        <button className="workspace" aria-label="切换作业" title={current?.title} onClick={() => setSpaces(true)}>
+          <Layers /><span>{current?.title ?? '选择作业'}</span><ChevronDown size={15} />
+        </button>
+        <nav aria-label="工作区">
+          {routes.map(({ to, Icon, title }, index) => (
+            <div key={to}>
+              {index === 2 && <div className="eyebrow">小组协作</div>}
+              <NavLink to={to} onClick={() => setMenu(false)}><Icon />{title}{!index && invitations.length > 0 && <b className="mail-count">{invitations.length}</b>}</NavLink>
             </div>
           ))}
+        </nav>
+
+        <button className="guide" onClick={() => setGuide(true)}>
+          <BookOpen /> 使用指南 <ArrowUpRight size={16} />
+        </button>
+        <div className="account">
+          <Person id={me!.personId} /><span className="muted">{canManage(role) ? '管理者' : '成员'}</span>
+          <button aria-label="退出登录" title="退出登录" className="icon" onClick={onLogout}><LogOut /></button>
         </div>
       </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <span className="muted">当前用户：{me?.personId}</span>
-          <button className="link" onClick={onLogout}>
-            退出登录
-          </button>
-        </header>
-        <Outlet />
+      <main key={pathname + (current?.id ?? '')} className="main">
+        {pathname !== '/workbench' && <div className="trail">
+          <Link to="/workbench">作业工作台</Link><span>/</span>
+          <button className="link" onClick={() => setSpaces(true)}>{current?.title || '选择作业'}<ChevronDown /></button>
+        </div>}
+        {current || ['/', '/availability', '/workbench'].includes(pathname) ? <Outlet /> : <Navigate to="/workbench" replace />}
       </main>
+      {guide && <Dialog title="如何使用 StudyFlow" close={() => setGuide(false)}>
+        <div className="guide-list">
+          {routes.map(({ to, hint, title }, i) => (
+            <Link key={to} to={to} onClick={() => { setGuide(false); setMenu(false) }}>
+              <b>{i + 1}</b><div><strong>{title}</strong><p className="muted">{hint}</p></div><ArrowUpRight />
+            </Link>
+          ))}
+        </div>
+      </Dialog>}
+      {spaces && <Dialog title="切换作业" close={() => setSpaces(false)}>
+        <div className="switch-list">
+          {assignments.map(a => {
+            const g = groups.find(w => w.id === a.workspaceId)!
+            return <button key={a.id} aria-pressed={current?.id === a.id} onClick={() => {
+              select(a.id)
+              setSpaces(false)
+              setMenu(false)
+              navigate('/workbench')
+            }}>
+              <strong>{a.title}</strong><small>{g.name} · {canManage(g.role) ? '组长' : '成员'}</small>
+            </button>
+          })}
+          {!assignments.length && <p className="muted">还没有作业，请前往工作台新建或接受小组邀请。</p>}
+        </div>
+      </Dialog>}
     </div>
   )
 }

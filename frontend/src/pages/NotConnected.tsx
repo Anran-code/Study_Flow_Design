@@ -1,5 +1,3 @@
-import { canManage, useAuth } from '../auth/AuthContext'
-
 /**
  * Explicit "not connected yet" state.
  *
@@ -33,11 +31,4 @@ export function NotConnected({ title, endpoint, planned }: { title: string; endp
       </section>
     </div>
   )
-}
-
-export function useCurrentWorkspace() {
-  const { me, roleIn } = useAuth()
-  const managed = me?.memberships.find((m) => canManage(m.role))
-  const workspaceId = (managed ?? me?.memberships[0])?.workspace_id ?? 'group-a'
-  return { workspaceId, role: roleIn(workspaceId) }
 }

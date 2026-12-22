@@ -52,8 +52,9 @@ export function hours(seconds: number): number {
 }
 
 export function formatDuration(seconds: number): string {
-  const h = seconds / 3600
-  return `${Number.isInteger(h) ? h : h.toFixed(1)} 小时`
+  if (seconds % 360 === 0) return `${seconds / 3600} 小时`
+  const minutes = Math.floor(seconds / 60)
+  return (minutes ? minutes + ' 分钟' : '') + (seconds % 60 ? seconds % 60 + ' 秒' : '')
 }
 
 /** Inclusive list of YYYY-MM-DD keys from start to end. */

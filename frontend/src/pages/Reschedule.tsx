@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { WandSparkles } from 'lucide-react'
 import type { Interval } from '../api/types'
 import { violationLabel } from '../lib/planning'
 import { formatShanghai, toShanghaiInput } from '../lib/time'
@@ -54,7 +55,7 @@ interface Props {
   boundary?: Interval
   deadline: string
   disabled: boolean
-  onReady: () => void
+  onReady: (id: string) => void
 }
 
 export function Reschedule({ url, revisionId, boundary, deadline, disabled, onReady }: Props) {
@@ -98,11 +99,8 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
 
   return (
     <section className="card planner">
-      <h2>{revisionId ? '重新排程' : '首次排程'}</h2>
-      <p className="muted">
-        {revisionId ? '以当前正式版本为基础，生成后可逐项对比。' : '按最新任务和成员可用时间生成草案。'}
-        自动排程从提交起预留 5 分钟供计算和确认，已有固定时段不变。时间均为北京时间。
-      </p>
+      <h2><WandSparkles />{revisionId ? '重新排程' : '首次排程'}</h2>
+      <p className="muted">北京时间 · 预留 5 分钟计算和确认。{revisionId ? '保留固定时段，确认前原计划继续生效。' : '生成后可先查看，再确认生效。'}</p>
       <form onSubmit={submit}>
         <fieldset className="form-row" disabled={disabled || !!pending || busy}>
           <label>
@@ -115,8 +113,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
           </label>
           <label>
             排程算法
-            <select name="algorithm" required defaultValue="">
-              <option value="" disabled>请选择算法</option>
+            <select name="algorithm" required defaultValue="LIGHTWEIGHT">
               <option value="LIGHTWEIGHT">轻量排程</option>
               <option value="CP_SAT">CP-SAT</option>
             </select>

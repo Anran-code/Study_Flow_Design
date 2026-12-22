@@ -18,7 +18,7 @@ async function login(browser, user) {
   await page.fill('input[type=password]', process.env.STUDYFLOW_DEMO_PASSWORD)
   const response = page.waitForResponse('**/auth/login')
   await page.click('button[type=submit]')
-  await page.waitForURL('**/availability')
+  await page.waitForURL('**/workbench')
   return { page, csrf: (await (await response).json()).csrfToken }
 }
 

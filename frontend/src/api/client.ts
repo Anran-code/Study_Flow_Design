@@ -49,6 +49,11 @@ export type ApiErrorCode =
   | 'TASK_BLOCKED'
   | 'REOPEN_REASON_REQUIRED'
   | 'TASK_HAS_DEPENDENTS'
+  | 'INVALID_ASSIGNMENT'
+  | 'GROUP_NAME_REQUIRED'
+  | 'ALREADY_MEMBER'
+  | 'ALREADY_INVITED'
+  | 'ACCOUNT_NOT_FOUND'
   | 'UNKNOWN'
 
 export class ApiError extends Error {

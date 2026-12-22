@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, CalendarDays, Check, Clock3, Copy, PenLine, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useBoard } from '../app/WorkbenchContext'
+import { useAuth } from '../auth/AuthContext'
 import { ApiError, api } from '../api/client'
 import { availabilityApi } from '../api/endpoints'
 import type {
@@ -7,7 +11,7 @@ import type {
   AvailabilityUpdateResult,
   Interval,
 } from '../api/types'
-import { addDays, dateRange, formatShanghai, shanghaiInstant, todayShanghai } from '../lib/time'
+import { addDays, dateRange, formatDuration, formatShanghai, hours, shanghaiInstant, todayShanghai } from '../lib/time'
 
 /**
  * UC-05 我的可用时间 (D-02).
@@ -46,12 +50,13 @@ function dayStateFor(dateKey: string, availability: Availability): DayCell {
   const covered = availability.coverage.some(
     (c) => new Date(c.startAt) <= new Date(dayStart) && new Date(c.endAt) >= new Date(dayEnd),
   )
-  if (!covered) return { dateKey, state: 'UNKNOWN', windows: [] }
-
   const windows = availability.windows.filter(
-    (w) => new Date(w.startAt) < new Date(dayEnd) && new Date(w.endAt) > new Date(dayStart),
-  )
-  return { dateKey, state: windows.length > 0 ? 'FREE' : 'NO_TIME', windows }
+    (w) => Date.parse(w.startAt) < Date.parse(dayEnd) && Date.parse(w.endAt) > Date.parse(dayStart),
+  ).map(w => ({
+    startAt: Date.parse(w.startAt) < Date.parse(dayStart) ? dayStart : w.startAt,
+    endAt: Date.parse(w.endAt) > Date.parse(dayEnd) ? dayEnd : w.endAt,
+  }))
+  return { dateKey, state: !covered ? 'UNKNOWN' : windows.length ? 'FREE' : 'NO_TIME', windows }
 }
 
 function stateLabel(state: DayState): string {
@@ -61,14 +66,13 @@ function stateLabel(state: DayState): string {
 }
 
 export function AvailabilityPage() {
+  const { me } = useAuth()
+  const { current } = useBoard()
+  const mine = current?.tasks.filter(t => t.personId === me?.personId && t.state === 'TODO') ?? []
   const [availability, setAvailability] = useState<Availability | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [weekStart, setWeekStart] = useState<string>(() => {
-    const today = todayShanghai()
-    const d = new Date(`${today}T00:00:00Z`)
-    const dow = (d.getUTCDay() + 6) % 7 // Monday = 0
-    return addDays(today, -dow)
-  })
+  const [weekStart, setWeekStart] = useState(monday)
+  const [date, setDate] = useState(todayShanghai)
 
   // Only the newest read may update the page. A slow failing focus refresh must
   // not overwrite a newer success (or the other way round) and make the error
@@ -111,14 +115,7 @@ export function AvailabilityPage() {
     [availability, weekDays],
   )
 
-  const counts = useMemo(() => {
-    return {
-      free: cells.filter((c) => c.state === 'FREE').length,
-      noTime: cells.filter((c) => c.state === 'NO_TIME').length,
-      unknown: cells.filter((c) => c.state === 'UNKNOWN').length,
-    }
-  }, [cells])
-
+  const home = monday()
   if (!availability) {
     return (
       <div className="page">
@@ -145,475 +142,335 @@ export function AvailabilityPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page availability">
       <header className="page-header">
         <div>
           <h1>我的可用时间</h1>
-          <p className="muted">
-            只影响你本人的安排；其他成员只能看到忙闲，看不到你的私人事项。
-          </p>
+          <p className="muted">点选或拖选空闲时段，再点取消。点日期可单独调整当天。</p>
         </div>
-        <div className="version-badge">版本 v{availability.availabilityVersion}</div>
+        <Link className="step-link" to="/plans">查看排程与计划 <ArrowRight /></Link>
       </header>
-
+      {!!mine.length && <div className="row time-request">
+        <CalendarDays />本作业有 {mine.length} 项待开始任务，共 {formatDuration(mine.reduce((n,t) => n + t.durationSeconds, 0))}。
+        最早截止于 {formatShanghai(new Date(Math.min(...mine.map(t => Date.parse(t.deadline)))).toISOString())}。
+        保存后组长可查看忙闲情况。
+      </div>}
       {loadError && (
         <div className="alert alert-error" role="alert">
           <strong>刷新失败。</strong>
           {loadError}。当前仍显示上次成功获取的数据（版本 v{availability.availabilityVersion}），你未保存的输入仍保留。
-          <div className="actions">
-            <button type="button" onClick={() => void load()}>
-              重试刷新
-            </button>
-          </div>
+          <button type="button" onClick={() => void load()}>重试刷新</button>
         </div>
       )}
-
-      <div className="legend">
-        <span className="chip chip-free">已确认有空 {counts.free} 天</span>
-        <span className="chip chip-none">明确无空 {counts.noTime} 天</span>
-        <span className="chip chip-unknown">未填写 {counts.unknown} 天</span>
-      </div>
-
-      <section className="card">
-        <div className="week-nav">
-          <button onClick={() => setWeekStart(addDays(weekStart, -7))}>← 上一周</button>
-          <strong>
-            {weekStart} ~ {addDays(weekStart, 6)}
-          </strong>
-          <button onClick={() => setWeekStart(addDays(weekStart, 7))}>下一周 →</button>
-        </div>
-
-        <table className="week-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th>状态</th>
-              <th>已确认时段</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cells.map((cell) => (
-              <tr key={cell.dateKey} className={`row-${cell.state.toLowerCase()}`}>
-                <td>{cell.dateKey}</td>
-                <td>
-                  <span className={`chip chip-${cell.state === 'FREE' ? 'free' : cell.state === 'NO_TIME' ? 'none' : 'unknown'}`}>
-                    {stateLabel(cell.state)}
-                  </span>
-                </td>
-                <td className="windows">
-                  {cell.windows.length === 0
-                    ? '—'
-                    : cell.windows.map((w, i) => (
-                        <span key={i} className="window">
-                          {formatShanghai(w.startAt, false)}–{formatShanghai(w.endAt, false)}
-                        </span>
-                      ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <EditWeekPanel weekDays={weekDays} onSaved={load} />
-
-      <ReusePanel weekStart={weekStart} availability={availability} onSaved={load} />
-
-      <SingleDayPanel weekDays={weekDays} availability={availability} onSaved={load} />
+      <WeekEditor week={weekStart} cells={cells} availability={availability}
+        selectedDate={weekDays.includes(date) ? date : weekStart} selectDate={setDate}
+        navigate={target => { setDate(target === home ? todayShanghai() : target); setWeekStart(target) }}
+        onSaved={load} />
     </div>
   )
 }
 
-// ---------------------------------------------------------------- edit week --
+function monday() {
+  const today = todayShanghai()
+  return addDays(today, -(new Date(today).getUTCDay() + 6) % 7)
+}
 
-function EditWeekPanel({
-  weekDays,
-  onSaved,
-}: {
-  weekDays: string[]
-  onSaved: () => Promise<void>
-}) {
-  const [selected, setSelected] = useState<Record<string, Set<number>>>({})
-  // A preview belongs to the week it was requested for.  Storing the week with
-  // the preview makes it invalid in the same render in which weekDays changes
-  // (an effect alone would leave one frame where the old confirm button is
-  // still live).  The sequence/ref pair also discards a late preview response.
-  const weekKey = weekDays[0]
-  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
-  const preview = previewState?.week === weekKey ? previewState.result : null
-  const previewSeq = useRef(0)
-  const currentWeek = useRef(weekKey)
-  currentWeek.current = weekKey
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [savedMessage, setSavedMessage] = useState<string | null>(null)
+function intervalText(w: Interval) {
+  const end = formatShanghai(w.endAt, false)
+  return formatShanghai(w.startAt, false) + '–' + (end === '00:00' ? '24:00' : end)
+}
 
-  function setPreview(result: AvailabilityPreviewResult | null) {
-    setPreviewState(result ? { week: weekKey, result } : null)
+function at(day: string, hour: number) {
+  return shanghaiInstant(day, String(hour).padStart(2, '0') + ':00')
+}
+
+function intersects(w: Interval, from: string, to: string) {
+  return Date.parse(w.startAt) < Date.parse(to) && Date.parse(w.endAt) > Date.parse(from)
+}
+
+// Keep all untouched time, including fractional hours and windows outside the standard grid.
+type Edits = Record<string, boolean>
+function applyHours(cell: DayCell, edits: Edits) {
+  let windows = cell.windows
+  for (const h of SLOT_START_HOURS) {
+    const startAt = at(cell.dateKey, h)
+    const endAt = at(cell.dateKey, h + 1)
+    if (!(startAt in edits)) continue
+    windows = windows.flatMap(w => {
+      if (!intersects(w, startAt, endAt)) return [w]
+      const out: Interval[] = []
+      if (Date.parse(w.startAt) < Date.parse(startAt)) out.push({ startAt: w.startAt, endAt: startAt })
+      if (Date.parse(w.endAt) > Date.parse(endAt)) out.push({ startAt: endAt, endAt: w.endAt })
+      return out
+    })
+    if (edits[startAt]) windows.push({ startAt, endAt })
   }
+  const merged: Interval[] = []
+  for (const w of [...windows].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))) {
+    const last = merged.at(-1)
+    if (last && Date.parse(last.endAt) === Date.parse(w.startAt)) last.endAt = w.endAt
+    else merged.push({ ...w })
+  }
+  return merged
+}
+
+type Mode = 'COPY' | 'REPEAT'
+
+function WeekEditor({ week, cells, availability, selectedDate, selectDate, navigate, onSaved }: {
+  week: string; cells: DayCell[]; availability: Availability; selectedDate: string
+  selectDate: (date: string) => void; navigate: (date: string) => void; onSaved: () => Promise<void>
+}) {
+  const [edits, setEdits] = useState<Edits>({})
+  const [preview, setPreview] = useState<{ mode: Mode; result: AvailabilityPreviewResult } | null>(null)
+  const [busy, setBusy] = useState<'preview' | 'saving' | null>(null)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const seq = useRef(0)
+  const drag = useRef<{ date: string; start: number; value: boolean; before: Edits } | null>(null)
+  const days = cells.map(c => c.dateKey)
+  const from = at(week, 0)
+  const to = at(addDays(week, 7), 0)
+  const last = at(addDays(week, -7), 0)
+  const canCopy = availability.coverage.some(c => Date.parse(c.startAt) <= Date.parse(last) && Date.parse(c.endAt) >= Date.parse(from))
+  const edited = (day: string) => SLOT_START_HOURS.some(h => at(day, h) in edits)
+  const dirty = days.some(edited)
+  const working = cells.map(c => applyHours(c, edits))
+  const shown = preview ? days.map(day => dayStateFor(day, {
+    ...availability, windows: preview.result.windows, coverage: [preview.result.replaceRange],
+  }).windows) : working
+  const states = cells.map((cell, i): DayState => preview || edited(cell.dateKey)
+    ? (shown[i].length ? 'FREE' : 'NO_TIME') : cell.state)
+  const free = states.filter(state => state === 'FREE').length
+  const unknown = states.filter(state => state === 'UNKNOWN').length
+  const total = hours(shown.flat().reduce((sum, w) => sum + Date.parse(w.endAt) - Date.parse(w.startAt), 0) / 1000)
 
   useEffect(() => {
-    // A new week invalidates the old preview, any in-flight preview request
-    // and the busy state that old request may have left behind.
-    previewSeq.current += 1
-    setPreviewState(null)
-    setError(null)
-    setSavedMessage(null)
-    setBusy(false)
-  }, [weekKey])
+    const end = () => { drag.current = null }
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    window.addEventListener('blur', end)
+    return () => {
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      window.removeEventListener('blur', end)
+    }
+  }, [])
 
-  function toggle(dateKey: string, hour: number) {
+  function reset() {
+    ++seq.current
+    setBusy(null)
     setPreview(null)
-    setSavedMessage(null)
-    setSelected((prev) => {
-      const next = { ...prev }
-      const set = new Set(next[dateKey] ?? [])
-      if (set.has(hour)) set.delete(hour)
-      else set.add(hour)
-      next[dateKey] = set
+    setError('')
+    setMessage('')
+    drag.current = null
+  }
+
+  function clearWeek() {
+    setEdits(old => Object.fromEntries(Object.entries(old).filter(([key]) => key < from || key >= to)))
+  }
+
+  function paint(date: string, hour: number, value: boolean, drawing?: NonNullable<typeof drag.current>) {
+    const start = drawing?.start ?? hour
+    const first = days.indexOf(drawing?.date ?? date)
+    const last = days.indexOf(date)
+    setEdits(prev => {
+      const next = { ...(drawing?.before ?? prev) }
+      for (const cell of cells.slice(Math.min(first, last), Math.max(first, last) + 1)) {
+        for (let i = Math.min(start, hour); i <= Math.max(start, hour); i++) {
+          const key = at(cell.dateKey, i)
+          const saved = cell.windows.some(w => intersects(w, key, at(cell.dateKey, i + 1)))
+          if (value === saved) delete next[key]
+          else next[key] = value
+        }
+      }
       return next
     })
+    setMessage('')
+    setError('')
   }
 
-  function buildWindows(): Interval[] {
-    const out: Interval[] = []
-    for (const day of weekDays) {
-      const set = selected[day]
-      if (!set || set.size === 0) continue
-      const sorted = [...set].sort((a, b) => a - b)
-      let start = sorted[0]
-      let prev = sorted[0]
-      for (let i = 1; i <= sorted.length; i++) {
-        const cur = sorted[i]
-        if (i === sorted.length || cur !== prev + 1) {
-          out.push({
-            startAt: shanghaiInstant(day, `${String(start).padStart(2, '0')}:00`),
-            endAt: shanghaiInstant(day, `${String(prev + 1).padStart(2, '0')}:00`),
-          })
-          if (i < sorted.length) start = cur
-        }
-        prev = cur
-      }
-    }
-    return out
-  }
-
-  async function onPreview() {
-    setError(null)
-    setSavedMessage(null)
-    const windows = buildWindows()
-    if (windows.length === 0) {
-      setError('请先点选至少一个时间段')
+  async function check(mode: Mode) {
+    reset()
+    if (mode === 'REPEAT' && !dirty) {
+      setError('请先在周历中点选要调整的时段。')
       return
     }
-    const seq = ++previewSeq.current
-    const forWeek = weekKey
-    setBusy(true)
+    const request = seq.current
+    const targetRange = { startAt: from, endAt: to }
+    setBusy('preview')
     try {
       const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
-        mode: 'REPEAT',
-        // A full week is the source; the backend expands it onto the target range.
-        sourceRange: {
-          startAt: shanghaiInstant(forWeek, '00:00'),
-          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
-        },
-        targetRange: {
-          startAt: shanghaiInstant(forWeek, '00:00'),
-          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
-        },
-        windows,
-        overwrite: false,
+        mode, targetRange,
+        sourceRange: mode === 'COPY' ? { startAt: last, endAt: from } : targetRange,
+        ...(mode === 'REPEAT' ? { windows: working.flat() } : {}),
+        // Only a direct edit of confirmed time should replace existing slots. Copy always preserves them.
+        overwrite: mode === 'REPEAT' && availability.coverage.some(c =>
+          Object.keys(edits).some(key => key >= from && key < to &&
+            intersects(c, key, new Date(Date.parse(key) + 3600000).toISOString()))),
       })
-      // A late response from a previous week must not resurrect its confirm
-      // button, and must not replace a newer preview.
-      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
-      setPreviewState({ week: forWeek, result })
+      if (request !== seq.current) return
+      if (result.expectedVersion !== availability.availabilityVersion) {
+        await onSaved()
+        if (request === seq.current) setError('可用时间已在其他会话更新。请核对后重新预览。')
+        return
+      }
+      setPreview({ mode, result })
     } catch (err) {
-      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
-      void reportSaveError(err, setError, onSaved)
+      if (request === seq.current) setError(describeError(err))
     } finally {
-      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
+      if (request === seq.current) setBusy(null)
     }
   }
 
-  async function onConfirm() {
+  async function save() {
     if (!preview) return
-    // Belt-and-braces before any PUT: the preview must be for the week that is
-    // displayed right now, and its target range must be that whole week.
-    const shownWeek = currentWeek.current
-    const expectedStart = shanghaiInstant(shownWeek, '00:00')
-    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
-    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
-      setPreviewState(null)
-      setError('周次已切换，旧预览已失效，请重新预览当前周。')
+    const { mode, result } = preview
+    const { windows, expectedVersion, replaceRange } = result
+    if (Date.parse(replaceRange.startAt) !== Date.parse(from) || Date.parse(replaceRange.endAt) !== Date.parse(to)) {
+      reset()
+      setError('周次已切换，请重新预览当前周。')
       return
     }
-    setBusy(true)
-    setError(null)
+    setBusy('saving')
+    setError('')
     try {
-      const result = await api.put<AvailabilityUpdateResult>(availabilityApi.mine, {
-        expectedVersion: preview.expectedVersion,
-        replaceRange: preview.replaceRange,
-        windows: preview.windows,
-      })
+      const updated = await api.put<AvailabilityUpdateResult>(availabilityApi.mine, { expectedVersion, replaceRange, windows })
+      clearWeek()
       setPreview(null)
-      setSelected({})
-      setSavedMessage(
-        result.affectedReservations.length > 0
-          ? `已保存。注意：${result.affectedReservations.length} 个已排定时间落在新时段之外，需要重排。`
-          : '已保存并确认本周可用时间。',
-      )
+      setMessage((mode === 'COPY' ? '已复用上周可用时间。' : '已保存并确认本周可用时间。') +
+        (updated.affectedReservations.length ? updated.affectedReservations.length + ' 个已排定时间需要重排。' : ''))
       await onSaved()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT') {
-        // Another session saved first, so this preview is based on an old
-        // version. Swapping in the new version would silently overwrite that
-        // session's change, so drop the preview, keep the chosen slots, refresh
-        // the data, and require a fresh preview before another attempt.
         setPreview(null)
         await onSaved()
-        setError('可用时间已在其他会话更新。你点选的时段仍保留，请核对最新数据后重新点「预览」，再确认保存。')
-      } else {
-        await reportSaveError(err, setError, onSaved)
-      }
+        setError('可用时间已在其他会话更新。请核对最新数据后重新点「' + (mode === 'COPY' ? '检查上周并预览' : '预览') + '」。')
+      } else setError(describeError(err))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
-  return (
-    <section className="card">
-      <h2>填写本周可用时间</h2>
-      <p className="muted">点选每天有空的时段，先预览再确认。未覆盖的日期保持“未填写”，不会当作有空。</p>
-
-      <div className="grid-scroll">
-        <table className="grid-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              {SLOT_START_HOURS.map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {weekDays.map((day) => (
-              <tr key={day}>
-                <th>{day.slice(5)}</th>
-                {SLOT_START_HOURS.map((h) => {
-                  const on = selected[day]?.has(h) ?? false
-                  return (
-                    <td key={h}>
-                      <button
-                        type="button"
-                        className={`slot ${on ? 'slot-on' : ''}`}
-                        aria-pressed={on}
-                        aria-label={`${day} ${h}点`}
-                        onClick={() => toggle(day, h)}
-                      />
-                    </td>
-                  )
+  const move = (day: string) => { reset(); navigate(day) }
+  const saving = busy === 'saving'
+  const copy = preview?.mode === 'COPY'
+  return <div className="calendar-layout">
+    <section className="card calendar">
+      <div className="week-nav between">
+        <strong><CalendarDays />{week} – {addDays(week, 6)}</strong>
+        <div className="row">
+          <button disabled={saving} onClick={() => move(addDays(week, -7))}>← 上一周</button>
+          <button disabled={saving} onClick={() => move(monday())}>本周</button>
+          <button disabled={saving} onClick={() => move(addDays(week, 7))}>下一周 →</button>
+        </div>
+      </div>
+      <div className="calendar-scroll">
+        <div className="week-grid">
+          <div className="time-column">
+            <small>北京时间</small>
+            {SLOT_START_HOURS.map(h => <span key={h}>{at(week, h).slice(11, 16)}</span>)}
+            <span>23:00</span>
+          </div>
+          {cells.map(({ dateKey: day, state }, i) => {
+            const windows = shown[i]
+            const touched = !preview && edited(day)
+            const now = day === todayShanghai()
+            const status = touched ? '未保存' : preview ? (windows.length ? '有空' : '无空') : state === 'UNKNOWN' ? '未填写' : state === 'NO_TIME' ? '明确无空' : ''
+            return <div key={day} data-date={day} className={'day-col ' + (now ? 'today ' : '') + (!windows.length && status === '明确无空' ? 'no-time' : '')}>
+              <button className="day-title" onClick={() => {
+                selectDate(day)
+                document.querySelector('.single-day')?.scrollIntoView({ block: 'nearest' })
+              }} title={'调整 ' + day}>
+                <span>{now ? '今天' : '周' + '一二三四五六日'[i]}</span><b>{day.slice(-2)}</b>
+              </button>
+              <div className="slots">
+                {SLOT_START_HOURS.map(h => {
+                  const start = at(day, h)
+                  const on = windows.some(w => intersects(w, start, at(day, h + 1)))
+                  return <button key={h} aria-pressed={on} className={'slot' + (edits[start] === false ? ' removed' : '')}
+                    disabled={!!busy || !!preview} title={day + ' ' + h + ':00–' + (h + 1) + ':00'} aria-label={day + ' ' + h + '点'}
+                    onPointerDown={e => {
+                      if (e.button || e.pointerType === 'touch') return
+                      drag.current = { date: day, start: h, value: !on, before: edits }
+                      paint(day, h, !on)
+                    }}
+                    onPointerEnter={e => {
+                      const d = drag.current
+                      if (d && e.buttons === 1) paint(day, h, d.value, d)
+                    }}
+                    onClick={e => { if (!e.detail || (e.nativeEvent as PointerEvent).pointerType === 'touch') paint(day, h, !on) }}
+                  />
                 })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {error && <div className="alert alert-error">{error}</div>}
-      {savedMessage && <div className="alert alert-ok">{savedMessage}</div>}
-
-      <div className="actions">
-        <button onClick={onPreview} disabled={busy}>
-          {busy ? '处理中…' : '预览'}
-        </button>
-        {preview && (
-          <button className="primary" onClick={onConfirm} disabled={busy}>
-            确认并保存（版本 v{preview.expectedVersion}）
-          </button>
-        )}
-      </div>
-
-      {preview && (
-        <div className="preview-box">
-          <h3>预览结果</h3>
-          <p className="muted">
-            将确认范围 {formatShanghai(preview.replaceRange.startAt)} ~{' '}
-            {formatShanghai(preview.replaceRange.endAt)}，共 {preview.windows.length} 个时段。
-            确认前不会写入。
-          </p>
-          <ul className="window-list">
-            {preview.windows.map((w, i) => (
-              <li key={i}>
-                {formatShanghai(w.startAt)} – {formatShanghai(w.endAt, false)}
-              </li>
-            ))}
-          </ul>
+                {windows.map(w => {
+                  const offset = (iso: string) => (Date.parse(iso) - Date.parse(at(day, 8))) / 3600000
+                  const y = Math.max(offset(w.startAt), 0)
+                  const h = Math.min(15, offset(w.endAt)) - y
+                  return h > 0 && <div key={w.startAt} className={'event' + (touched || preview ? ' pending' : '')}
+                    style={{ top: y / 15 * 100 + '%', height: h / 15 * 100 + '%' }}>
+                    {h >= 1 && <span>{intervalText(w)}</span>}
+                    {h >= 2 && <b>{touched ? '待保存' : '有空'}</b>}
+                  </div>
+                })}
+              </div>
+              <small>{status || (hours(windows.reduce((n, w) => n + Date.parse(w.endAt) - Date.parse(w.startAt), 0) / 1000) + ' h')}</small>
+            </div>
+          })}
         </div>
-      )}
-    </section>
-  )
-}
-
-// --------------------------------------------------------------- reuse week --
-
-function ReusePanel({
-  weekStart,
-  availability,
-  onSaved,
-}: {
-  weekStart: string
-  availability: Availability
-  onSaved: () => Promise<void>
-}) {
-  const lastWeekStart = addDays(weekStart, -7)
-  const weekKey = weekStart
-  const [previewState, setPreviewState] = useState<{ week: string; result: AvailabilityPreviewResult } | null>(null)
-  const preview = previewState?.week === weekKey ? previewState.result : null
-  const previewSeq = useRef(0)
-  const currentWeek = useRef(weekKey)
-  currentWeek.current = weekKey
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
-
-  function setPreview(result: AvailabilityPreviewResult | null) {
-    setPreviewState(result ? { week: weekKey, result } : null)
-  }
-
-  useEffect(() => {
-    // The copied target week changed: retire the old preview and any response
-    // that may still be in flight for it.
-    previewSeq.current += 1
-    setPreviewState(null)
-    setError(null)
-    setMessage(null)
-    setBusy(false)
-  }, [weekKey])
-
-  const sourceCovered = availability.coverage.some(
-    (c) =>
-      new Date(c.startAt) <= new Date(shanghaiInstant(lastWeekStart, '00:00')) &&
-      new Date(c.endAt) >= new Date(shanghaiInstant(weekStart, '00:00')),
-  )
-
-  async function onCheck() {
-    setError(null)
-    setMessage(null)
-    const seq = ++previewSeq.current
-    const forWeek = weekKey
-    setBusy(true)
-    try {
-      const result = await api.post<AvailabilityPreviewResult>(availabilityApi.preview, {
-        mode: 'COPY',
-        sourceRange: {
-          startAt: shanghaiInstant(addDays(forWeek, -7), '00:00'),
-          endAt: shanghaiInstant(forWeek, '00:00'),
-        },
-        targetRange: {
-          startAt: shanghaiInstant(forWeek, '00:00'),
-          endAt: shanghaiInstant(addDays(forWeek, 7), '00:00'),
-        },
-        overwrite: false,
-      })
-      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
-      setPreviewState({ week: forWeek, result })
-    } catch (err) {
-      if (seq !== previewSeq.current || currentWeek.current !== forWeek) return
-      void reportSaveError(err, setError, onSaved)
-    } finally {
-      if (seq === previewSeq.current && currentWeek.current === forWeek) setBusy(false)
-    }
-  }
-
-  async function onConfirm() {
-    if (!preview) return
-    const shownWeek = currentWeek.current
-    const expectedStart = shanghaiInstant(shownWeek, '00:00')
-    const expectedEnd = shanghaiInstant(addDays(shownWeek, 7), '00:00')
-    if (previewState?.week !== shownWeek || preview.replaceRange.startAt !== expectedStart || preview.replaceRange.endAt !== expectedEnd) {
-      setPreviewState(null)
-      setError('周次已切换，旧复用预览已失效，请重新检查上周并预览。')
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await api.put<AvailabilityUpdateResult>(availabilityApi.mine, {
-        expectedVersion: preview.expectedVersion,
-        replaceRange: preview.replaceRange,
-        windows: preview.windows,
-      })
-      setPreview(null)
-      setMessage(
-        result.affectedReservations.length > 0
-          ? `已复用上周安排。${result.affectedReservations.length} 个已排定时间需要重排。`
-          : '已复用上周可用时间。',
-      )
-      await onSaved()
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'AVAILABILITY_VERSION_CONFLICT') {
-        // Same rule as the week editor: the preview was computed against an old
-        // version, so it must not be replayed. Refresh and ask for a new check.
-        setPreview(null)
-        await onSaved()
-        setError('可用时间已在其他会话更新。请核对最新数据后重新点「检查上周并预览」，再确认复用。')
-      } else {
-        await reportSaveError(err, setError, onSaved)
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="card">
-      <h2>复用上周</h2>
-      <p className="muted">
-        把上周（{lastWeekStart} 起）已确认的时段复制到本周。已有的确认范围会被保留，不会被静默覆盖。
-      </p>
-      {!sourceCovered && (
-        <div className="alert alert-warn">
-          上周尚未完整确认，复用前请先确认上周可用时间，或手动填写本周。
-        </div>
-      )}
-      {error && <div className="alert alert-error">{error}</div>}
-      {message && <div className="alert alert-ok">{message}</div>}
-      <div className="actions">
-        <button onClick={onCheck} disabled={busy || !sourceCovered}>
-          {busy ? '检查中…' : '检查上周并预览'}
-        </button>
-        {preview && (
-          <button className="primary" onClick={onConfirm} disabled={busy}>
-            确认复用（{preview.windows.length} 个时段）
-          </button>
-        )}
       </div>
-      {preview && (
-        <ul className="window-list">
-          {preview.windows.map((w, i) => (
-            <li key={i}>
-              {formatShanghai(w.startAt)} – {formatShanghai(w.endAt, false)}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="calendar-key row"><span><i />已确认有空</span><span><i />待保存</span><span><i />明确无空</span><span><i />未填写</span></div>
     </section>
-  )
+    {dirty && !preview && <button className="mobile-preview primary" onClick={() => {
+      document.querySelector('.week-summary')?.scrollIntoView({ block: 'start' })
+    }}>已调整 {days.filter(edited).length} 天，去预览 <ArrowRight /></button>}
+    <div className="calendar-aside">
+      <section className="card week-summary">
+        <div className="between"><h2><Clock3 />{preview ? '预览结果' : dirty ? '尚未保存' : '本周概览'}</h2><small>版本 v{availability.availabilityVersion}</small></div>
+        <div className="week-total"><strong>{total}</strong> 小时可用</div>
+        <div className="day-counts">{cells.map((c, i) => <i key={c.dateKey} className={states[i]} title={c.dateKey + ' ' + stateLabel(states[i])} />)}</div>
+        <p className="muted">{preview || dirty ? '有空' : '已确认有空'} {free} 天 · 明确无空 {7 - free - unknown} 天 · 未填写 {unknown} 天</p>
+        {error && <p className="alert alert-error" role="alert">{error}</p>}
+        {message && <p className="alert alert-ok" role="status">{message}</p>}
+        {preview ? <>
+          <p className="notice">将确认范围 {formatShanghai(from)} 至 {formatShanghai(to)}。没有时段的日期将标为明确无空。</p>
+          <div className="window-list">
+            {shown.map((windows, i) => <div key={days[i]}><strong>{days[i]}</strong> {windows.map(intervalText).join('、') || '明确无空'}</div>)}
+          </div>
+          <button className="primary" disabled={saving} onClick={save}><Check />{copy ? '确认复用' : '确认并保存'}（版本 v{preview.result.expectedVersion}）</button>
+          <button disabled={saving} onClick={reset}>返回编辑</button>
+        </> : <>
+          <div className="week-actions">
+            <button className="primary" disabled={!!busy} onClick={() => check('REPEAT')}>{busy ? '处理中…' : '预览'}</button>
+            {dirty && <button disabled={!!busy} onClick={() => { reset(); clearWeek() }}><RotateCcw />重置</button>}
+          </div>
+          <button disabled={!!busy || !canCopy || dirty} onClick={() => check('COPY')}><Copy />检查上周并预览</button>
+          <small>{dirty ? '预览后确认保存，或重置本周修改。' : canCopy ? '复用时仅填补未确认的日期。' : '上周未完整确认，暂时无法复用。'}</small>
+        </>}
+      </section>
+      <SingleDayPanel weekDays={days} availability={availability} dateKey={selectedDate} setDateKey={selectDate}
+        locked={!!preview || !!busy || edited(selectedDate)} onSaved={onSaved} />
+    </div>
+    <details className="card saved-week">
+      <summary>查看已保存的全部时段（含 08:00 前和 23:00 后）</summary>
+      <table><tbody>{cells.map(c => <tr key={c.dateKey}>
+        <td>{c.dateKey}</td><td>{stateLabel(c.state)}</td><td>{c.windows.map(intervalText).join('、')}</td>
+      </tr>)}</tbody></table>
+    </details>
+  </div>
 }
-
-// ---------------------------------------------------------------- single day --
 
 function SingleDayPanel({
   weekDays,
+  dateKey, setDateKey, locked,
   availability,
   onSaved,
 }: {
   weekDays: string[]
+  dateKey: string
+  setDateKey: (value: string) => void
+  locked: boolean
   availability: Availability
   onSaved: () => Promise<void>
 }) {
-  const [dateKey, setDateKey] = useState(weekDays[0])
   const [startTime, setStartTime] = useState('19:00')
   const [endTime, setEndTime] = useState('21:00')
   const [noTime, setNoTime] = useState(false)
@@ -627,20 +484,8 @@ function SingleDayPanel({
   const [baseVersion, setBaseVersion] = useState(availability.availabilityVersion)
   const [dirty, setDirty] = useState(false)
 
-  // The date select only lists the displayed week. After switching weeks the
-  // old date is no longer an option; browsers then *show* the first option while
-  // the state still held the previous week's date — and the PUT wrote there.
-  // Follow the new week immediately, and submit the same derived date the select
-  // shows (so there is no render/effect window where they can disagree).
-  const activeDate = weekDays.includes(dateKey) ? dateKey : weekDays[0]
-
-  useEffect(() => {
-    if (!weekDays.includes(dateKey)) {
-      setDateKey(weekDays[0])
-      setMessage(null)
-      setError(null)
-    }
-  }, [dateKey, weekDays])
+  const activeDate = dateKey
+  useEffect(() => { setMessage(null); setError(null) }, [dateKey])
 
   useEffect(() => {
     if (!dirty) setBaseVersion(availability.availabilityVersion)
@@ -650,12 +495,14 @@ function SingleDayPanel({
   const needsReview = dirty && availability.availabilityVersion !== baseVersion
 
   function edit(apply: () => void) {
+    setMessage(null)
+    setError(null)
     setDirty(true)
     apply()
   }
 
   async function onSave() {
-    if (needsReview) return
+    if (needsReview || locked || busy) return
     setError(null)
     setMessage(null)
     setBusy(true)
@@ -706,19 +553,16 @@ function SingleDayPanel({
   }
 
   return (
-    <section className="card">
-      <h2>只改单日</h2>
-      <p className="muted">
-        当天当前状态：<strong>{stateLabel(current.state)}</strong>。修改只影响这一天。
-      </p>
-
+    <section className="card single-day">
+      <h2><PenLine />只改单日</h2>
+      <p className="muted">{stateLabel(current.state)} {current.windows.map(intervalText).join('、')}</p>
       {needsReview && (
         <div className="alert alert-warn" role="status">
           <strong>
             可用时间已在其他会话更新（版本 v{baseVersion} → v{availability.availabilityVersion}）。
           </strong>
           <p>
-            你尚未保存的单日输入仍保留，但它基于旧版本。上方表格已经是该账号的最新数据，请先核对；
+            你尚未保存的单日输入仍保留，但它基于旧版本。请先核对当天最新数据。
             确认无误后再决定是否按你的输入提交，否则可能覆盖别人的修改。
           </p>
           <div className="actions">
@@ -774,7 +618,8 @@ function SingleDayPanel({
       {message && <div className="alert alert-ok">{message}</div>}
 
       <div className="actions">
-        <button onClick={onSave} disabled={busy || needsReview} title={needsReview ? '请先核对最新数据' : undefined}>
+        <small>{locked ? '请先完成周历编辑。' : '保存会替换当天的全部时段。'}</small>
+        <button onClick={onSave} disabled={busy || needsReview || locked || (!noTime && (!startTime || !endTime))} title={needsReview ? '请先核对最新数据' : undefined}>
           {busy ? '保存中…' : needsReview ? '请先核对最新数据' : '保存这一天'}
         </button>
       </div>

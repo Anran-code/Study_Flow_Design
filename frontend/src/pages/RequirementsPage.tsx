@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ArrowRight, Check, Circle, CircleCheck, Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Meter } from '../app/Shared'
+import { canManage } from '../auth/AuthContext'
 import { ApiError, api } from '../api/client'
 import { collaborationApi } from '../api/endpoints'
 import type { Requirement } from '../api/types'
-import { useCurrentWorkspace } from './NotConnected'
+import { useAssignmentContext } from '../app/useAssignmentContext'
 
 /**
  * 作业要求确认 (D-01).
@@ -12,8 +16,9 @@ import { useCurrentWorkspace } from './NotConnected'
  * (BR-02), so the list shows both and never hides the difference.
  */
 export function RequirementsPage() {
-  const { workspaceId } = useCurrentWorkspace()
-  const assignmentId = `${workspaceId}-assignment`
+  const { workspaceId, assignmentId, role } = useAssignmentContext()
+  const [onlyPending, setOnlyPending] = useState(false)
+  const [ready, setReady] = useState(false)
   const [requirements, setRequirements] = useState<Requirement[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -27,6 +32,7 @@ export function RequirementsPage() {
         collaborationApi.requirements(workspaceId, assignmentId),
       )
       setRequirements(result.requirements)
+      setReady(true)
       setError(null)
     } catch (err) {
       setError(describe(err))
@@ -51,7 +57,7 @@ export function RequirementsPage() {
       await api.post(collaborationApi.requirements(workspaceId, assignmentId), {
         text: text.trim(),
         source,
-        origin: origin.trim() || null,
+        origin: source === 'ORIGINAL' ? origin.trim() : null,
       })
       setText('')
       setOrigin('')
@@ -79,32 +85,44 @@ export function RequirementsPage() {
 
   const confirmed = requirements.filter((r) => r.confirmed).length
 
+  const pending = requirements.length - confirmed
+  const visible = requirements.filter(r => !onlyPending || !r.confirmed)
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1>作业要求确认</h1>
-          <p className="muted">
-            只要有一项要求未确认，就不能生成或重排草案。请管理者全部确认后再排程，已有正式计划不受影响。
-            原文要求必须标注出处，用户补充的要求单独标识。
-          </p>
+          <p className="muted">把作业拆成可检查的要求。管理者全部确认后，小组才能生成或重排草案。</p>
         </div>
-        <div className="version-badge">
-          已确认 {confirmed} / {requirements.length}
-        </div>
+        <Link className="step-link" to="/tasks">拆分任务 <ArrowRight /></Link>
       </header>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {confirmed < requirements.length && (
-        <div className="alert alert-warn" role="status">
-          还有 {requirements.length - confirmed} 项要求待确认。确认后，这些要求才会作为正式输入，才能继续排程。
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {ready && <section className="card checklist">
+        <div className="toolbar">
+          <h2>要求清单</h2>
+          <label className="toggle"><input type="checkbox" checked={onlyPending} onChange={e => setOnlyPending(e.target.checked)} />只看待确认</label>
+          <div className="progress"><Meter done={confirmed} total={requirements.length} />已确认 {confirmed} / {requirements.length}</div>
         </div>
-      )}
+        {pending > 0 && <div className="alert alert-warn" role="status">
+          还有 {pending} 项要求待确认。{canManage(role) ? '请核对后逐项确认。' : '请联系管理者确认。'}已有正式计划不受影响。
+        </div>}
+        {!visible.length && <p className="muted">{onlyPending ? '没有待确认的要求。' : '还没有要求，请在下方添加。'}</p>}
+        {visible.map(r => <div className="check-row" key={r.id}>
+          {r.confirmed ? <CircleCheck className="ok" /> : <Circle className="muted" />}
+          <div><strong>{r.text}</strong>
+            <small>{r.source === 'ORIGINAL' ? '原文 · ' + r.origin : '用户补充'} · {r.confirmed ? '已确认' : '待确认'}</small>
+          </div>
+          {canManage(role) && <button className={r.confirmed ? 'quiet' : 'primary'} disabled={busy} onClick={() => onToggleConfirm(r)}>
+            {r.confirmed ? '取消确认' : <><Check />确认</>}
+          </button>}
+        </div>)}
+      </section>}
 
-      <section className="card">
-        <h2>新增要求</h2>
+      <section className="card add-req">
+        <h2><Plus />新增要求</h2>
         <div className="form-row">
-          <label style={{ flex: 1 }}>
+          <label className="requirement-text">
             要求内容
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：提交不少于 3000 字的报告" />
           </label>
@@ -121,54 +139,10 @@ export function RequirementsPage() {
               <input value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="例如：作业说明第 2 段" />
             </label>
           )}
-        </div>
-        <div className="actions">
           <button className="primary" onClick={onCreate} disabled={busy}>
             {busy ? '保存中…' : '添加要求'}
           </button>
         </div>
-      </section>
-
-      <section className="card">
-        <h2>要求清单</h2>
-        {requirements.length === 0 ? (
-          <p className="muted">还没有要求。</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>要求</th>
-                <th>来源</th>
-                <th>状态</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {requirements.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.text}</td>
-                  <td>
-                    {r.source === 'ORIGINAL' ? (
-                      <span className="chip chip-unknown">原文 · {r.origin}</span>
-                    ) : (
-                      <span className="chip chip-unknown">用户补充</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`chip chip-${r.confirmed ? 'ok' : 'pending'}`}>
-                      {r.confirmed ? '已确认' : '待确认'}
-                    </span>
-                  </td>
-                  <td>
-                    <button onClick={() => onToggleConfirm(r)} disabled={busy}>
-                      {r.confirmed ? '取消确认' : '确认'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </section>
     </div>
   )

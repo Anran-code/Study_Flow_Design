@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronDown, RefreshCw, Check, History, CalendarRange } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
+import { Link } from 'react-router-dom'
+import { Timeline } from './Timeline'
 import { ApiError, api } from '../api/client'
 import { collaborationApi, plansApi } from '../api/endpoints'
 import type { ConfirmBody, ConfirmReceipt, Interval, PlanDetail, PlansResponse, Task } from '../api/types'
@@ -70,11 +74,16 @@ export function PlanPage({
   workspaceId,
   assignmentId,
   canConfirm,
+  assignmentDeadline,
 }: {
   workspaceId: string
   assignmentId: string
   canConfirm: boolean
+  assignmentDeadline: string | null
 }) {
+  const { me } = useAuth()
+  const [nextTask, setNextTask] = useState<Block | null>(null)
+  const [chosen, setChosen] = useState(canConfirm ? '' : 'current')
   const [plans, setPlans] = useState<PlansResponse | null>(null)
   const [proposals, setProposals] = useState<ProposalView[]>([])
   const [titles, setTitles] = useState(new Map<string, string>())
@@ -89,6 +98,8 @@ export function PlanPage({
   const pending = proposals.filter((p) => p.status === 'PENDING')
   const stale = proposals.filter((p) => p.status === 'STALE')
 
+  const draft = pending.find(p => p.proposalId === chosen) ?? pending[0]
+  const formal = !!detail && (chosen === 'current' || !draft)
   const activeProposal = plans?.revisions.find((r) => r.id === plans.currentRevisionId)?.proposal_id
   const previous = proposals.find((p) => p.proposalId === activeProposal) ?? stale[0] ?? pending[0]
 
@@ -110,8 +121,14 @@ export function PlanPage({
       setDetail(current)
       setProposals(drafts.proposals)
       const lastDeadline = Math.max(...tasks.tasks.map((t) => Date.parse(t.deadline)))
-      setDeadline(Number.isFinite(lastDeadline) ? new Date(lastDeadline).toISOString() : '')
-      setTitles(new Map(tasks.tasks.map((t) => [t.id, t.title || t.id])))
+      setDeadline(assignmentDeadline ?? (Number.isFinite(lastDeadline) ? new Date(lastDeadline).toISOString() : ''))
+      setTitles(new Map(tasks.tasks.map((t, i) => [t.id, t.title || '未命名任务 ' + (i + 1)])))
+      const open = new Set(tasks.tasks.filter(t => t.state !== 'DONE').map(t => t.id))
+      const upcoming = current?.blocks.filter(b => b.person_id === me?.personId && open.has(b.task_id)
+        && Date.parse(b.end_at) > Date.now()).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))[0]
+      setNextTask(upcoming ? {
+        taskId: upcoming.task_id, personId: upcoming.person_id, startAt: upcoming.start_at, endAt: upcoming.end_at,
+      } : null)
       setLoadFailed(false)
       return result
     } catch {
@@ -119,7 +136,7 @@ export function PlanPage({
     } finally {
       if (!signal?.aborted && read === latestRead.current) setLoading(false)
     }
-  }, [workspaceId, assignmentId])
+  }, [workspaceId, assignmentId, me?.personId, assignmentDeadline])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -147,6 +164,7 @@ export function PlanPage({
     const revision = result?.revisions.find((r) => r.proposal_id === proposalId)
     if (!revision) return
     setFailure(null)
+    setChosen('current')
     setReceipt({
       revisionId: revision.id, revisionNumber: revision.number, confirmedBy: revision.confirmed_by,
       confirmedAt: revision.confirmed_at, changeSummary: revision.summary,
@@ -160,6 +178,7 @@ export function PlanPage({
       const result = await api.post<ConfirmReceipt>(plansApi.confirm(workspaceId, assignmentId), request.body, {
         headers: { 'Idempotency-Key': request.key },
       })
+      setChosen('current')
       setReceipt(result)
       setFailure(null)
       await load()
@@ -173,28 +192,40 @@ export function PlanPage({
     }
   }
 
+  function showResult(id: string) {
+    setChosen(id)
+    setReceipt(null)
+    void load()
+    window.scrollTo({ top: 0 })
+  }
+
+  const planner = canConfirm && plans && (
+    <Reschedule
+      key={plans.currentRevisionId ?? 'initial'}
+      url={plansApi.runs(workspaceId, assignmentId)}
+      revisionId={plans.currentRevisionId}
+      boundary={previous?.planningBoundary}
+      deadline={deadline}
+      disabled={busy || loading || loadFailed || !!failure?.retry}
+      onReady={showResult}
+    />
+  )
+
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1>排程与计划确认</h1>
-          <p className="muted">
-            草案尚未生效。请核对任务、负责人和时间，管理者确认后才会占用正式时段。
-          </p>
+          <p className="muted">{canConfirm ?
+            draft ? '核对负责人和时段，确认后全组按新计划执行。' : detail ? '当前计划已生效。任务或空闲时间变化后，可重新排程。' : '用任务工时和成员的可用时间生成草案。'
+            : '你可以查看安排，生成和确认计划由小组管理者操作。'}</p>
         </div>
         <button onClick={refresh} disabled={loading || busy}>
-          {loading ? '加载中…' : '刷新草案与计划'}
+          <RefreshCw />{loading ? '加载中…' : '刷新草案与计划'}
         </button>
       </header>
-
       {loadFailed && <div className="alert alert-error">暂时无法更新草案和计划，请刷新后再确认。</div>}
-
-      {!canConfirm && (
-        <div className="alert alert-warn">
-          你当前是普通成员，可以查看草案和正式计划，但不能确认。确认需由小组管理者完成。
-        </div>
-      )}
-
+      {!plans && loading && <p className="muted">正在读取计划…</p>}
       {failure && (
         <FailurePanel
           failure={failure}
@@ -206,83 +237,69 @@ export function PlanPage({
       )}
 
       {receipt && (
-        <div className="alert alert-ok">
+        <div className="alert alert-ok" role="status">
           已确认：正式版本 v{receipt.revisionNumber}，确认人 {receipt.confirmedBy}，时间{' '}
-          {formatShanghai(receipt.confirmedAt)}。
+          {formatShanghai(receipt.confirmedAt)}。组员可在工作台查看正式安排。 <Link to="/workbench">返回工作台 →</Link>
         </div>
       )}
 
-      {canConfirm && plans && (
-        <Reschedule
-          key={plans.currentRevisionId ?? 'initial'}
-          url={plansApi.runs(workspaceId, assignmentId)}
-          revisionId={plans.currentRevisionId}
-          boundary={previous?.planningBoundary}
-          deadline={deadline}
-          disabled={busy || loading || loadFailed || !!failure?.retry}
-          onReady={load}
-        />
-      )}
-
-      <section className="card">
-        <h2>待确认草案</h2>
-        {loading || loadFailed ? (
-          <p className="muted">{loading ? '正在读取草案…' : '未能获取最新草案。'}</p>
-        ) : pending.length === 0 ? (
-          <p className="muted">{stale.length ? '旧草案已过期，请根据最新信息重新排程。' : '暂无待确认草案。排程完成后可刷新查看。'}</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>草案</th>
-                <th>状态</th>
-                <th>任务安排（北京时间）</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {pending.map((p) => (
-                <tr key={p.proposalId}>
-                  <td>
-                    <strong>{p.runId ? (p.basePlanRevisionId ? '重排草案' : '排程草案') : '演示样例'}</strong>
-                    <div className="muted">{p.runId ? p.proposalId.slice(0, 8) : '非算法生成'}</div>
-                    {p.basePlanRevisionId && p.diff && (
-                      <div>调整 {p.diff.movedTaskCount} · 新增 {p.diff.changes.length - p.diff.movedTaskCount} · 移除 {p.diff.removed?.length ?? 0}</div>
-                    )}
-                  </td>
-                  <td>
-                    <ProposalStatus status={p.status} />
-                    {p.confirmBy && <div className="muted">请在 {formatShanghai(p.confirmBy, true, true)} 前确认</div>}
-                  </td>
-                  <td>
-                    <DraftBlocks blocks={p.blocks} diff={p.basePlanRevisionId ? p.diff : null} titles={titles} />
-                  </td>
-                  <td>
-                    <button
-                      disabled={busy || !canConfirm || !!failure?.retry}
-                      onClick={() => submit({
-                        key: crypto.randomUUID(),
-                        body: {
-                          proposalId: p.proposalId,
-                          expectedBasisToken: p.basisToken,
-                          expectedBasePlanRevisionId: p.basePlanRevisionId,
-                        },
-                      })}
-                    >
-                      确认
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      {plans && (draft || detail) && <section className="card plan-view">
+        <div className="plan-tabs">
+          <button disabled={!draft} aria-pressed={!formal} onClick={() => setChosen(draft?.proposalId ?? '')}>
+            待确认草案 <b>{pending.length}</b>
+          </button>
+          <button disabled={!detail} aria-pressed={formal} onClick={() => setChosen('current')}>
+            当前正式计划 {detail ? 'v' + detail.revision.number : '（暂无）'}
+          </button>
+        </div>
+        {formal && detail ? <>
+          <div className="row plan-status"><span className="chip chip-ok"><Check size={14} />已生效</span>
+            {detail.revision.confirmed_by} 于 {formatShanghai(detail.revision.confirmed_at)} 确认
+            <Link className="step-link" to="/tasks" state={nextTask ? { taskId: nextTask.taskId } : undefined}>
+              {nextTask ? '我的安排 · ' + formatShanghai(nextTask.startAt).slice(5) + ' ' + titles.get(nextTask.taskId) : '查看任务'} <ArrowRight />
+            </Link>
+          </div>
+          <Timeline key={detail.revision.id} titles={titles} blocks={detail.blocks.map(b => ({
+            taskId: b.task_id, personId: b.person_id, startAt: b.start_at, endAt: b.end_at,
+          }))} />
+        </> : draft && <>
+          <div className="row plan-status">
+            {pending.length > 1 && <select aria-label="选择草案" value={draft.proposalId} onChange={e => setChosen(e.target.value)}>
+              {pending.map((p, i) => <option key={p.proposalId} value={p.proposalId}>
+                {p.runId ? '草案 ' + (i + 1) + ' · ' + p.proposalId.slice(0, 8) : '演示样例'}
+              </option>)}
+            </select>}
+            <span className="chip chip-pending">{draft.runId ? (draft.basePlanRevisionId ? '重排草案' : '排程草案') : '演示样例 · 非算法生成'}</span>
+            {draft.confirmBy && <span>请在 {formatShanghai(draft.confirmBy, true, true)} 前确认</span>}
+          </div>
+          <Timeline key={draft.proposalId} blocks={draft.blocks} titles={titles} />
+          {draft.basePlanRevisionId && draft.diff && <div className="comparison">
+            <h3>对比正式计划 · 调整 {draft.diff.movedTaskCount} · 新增 {draft.diff.changes.length - draft.diff.movedTaskCount} · 移除 {draft.diff.removed?.length ?? 0}</h3>
+            <DraftBlocks blocks={draft.blocks} diff={draft.diff} titles={titles} />
+          </div>}
+          <div className="confirm-bar between">
+            <span>{detail ? '确认后将替换当前正式计划。' : '草案尚未生效，确认后才会占用时段。'}{canConfirm && '本次确认包含全部 ' + draft.blocks.length + ' 项安排。'}</span>
+            {canConfirm && <button className="primary" disabled={loading || loadFailed || busy || !!failure?.retry}
+              onClick={() => { window.scrollTo({ top: 0 }); void submit({
+                key: crypto.randomUUID(),
+                body: { proposalId: draft.proposalId, expectedBasisToken: draft.basisToken, expectedBasePlanRevisionId: draft.basePlanRevisionId },
+              }) }}>
+              <Check />{loading ? '刷新中…' : '确认'}
+            </button>}
+          </div>
+        </>}
+      </section>}
+      {plans && !detail && !draft && <div className="notice row">
+        <CalendarRange />
+        {stale.length ? '旧草案已过期，请根据最新信息重新排程。' : '暂无计划。'}
+        {canConfirm ? <><Link to="/requirements">检查要求</Link><Link to="/tasks">检查任务</Link><Link to="/availability">填写时间</Link></> : '请联系小组管理者生成草案。'}
+      </div>}
+      {planner}
 
       {plans && stale.length > 0 && (
         <section className="card expired-drafts">
           <h2>过期草案（{stale.length}）</h2>
-          <p className="muted">以下草案不能确认。重新排程只生成新草案，正式计划在人工确认前保持不变。</p>
+
           <div className="expired-list">
             {stale.map((p) => (
               <details key={p.proposalId}>
@@ -291,7 +308,7 @@ export function PlanPage({
                   {p.staleReasons?.map((code) => staleReasons[code]).filter(Boolean).join('、') || '排程依据已变化'}
                 </summary>
                 {p.blocks.map((b) => (
-                  <div key={b.taskId}>
+                  <div className="archived" key={b.taskId}>
                     {titles.get(b.taskId) ?? b.taskId} · {b.personId} · {formatShanghai(b.startAt)} – {formatShanghai(b.endAt)}
                   </div>
                 ))}
@@ -302,61 +319,15 @@ export function PlanPage({
         </section>
       )}
 
-      <section className="card">
-        <h2>当前正式计划</h2>
-        {!plans && (loading || loadFailed) ? (
-          <p className="muted">{loading ? '正在读取当前版本…' : '未能获取当前版本。'}</p>
-        ) : !detail ? (
-          <p className="muted">尚未生成正式计划。</p>
-        ) : (
-          <>
-            <p>
-              版本 <strong>v{detail.revision.number}</strong>，确认人 {detail.revision.confirmed_by}，
-              {formatShanghai(detail.revision.confirmed_at)}
-            </p>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>任务</th>
-                  <th>负责人</th>
-                  <th>时间</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.blocks.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                    {titles.get(b.task_id) ?? b.task_id}
-                    </td>
-                    <td>{b.person_id}</td>
-                    <td>
-                      {formatShanghai(b.start_at, true, true)} – {formatShanghai(b.end_at, true, true)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>历史版本</h2>
-        {!plans ? (
-          <p className="muted">{loading ? '正在读取历史版本…' : '未能获取历史版本。'}</p>
-        ) : plans.revisions.length === 0 ? (
-          <p className="muted">暂无历史。</p>
-        ) : (
-          <ul className="history">
-            {plans.revisions.map((r) => (
-              <li key={r.id}>
-                v{r.number} · {formatShanghai(r.confirmed_at)} · {r.confirmed_by}
-                {r.id === plans.currentRevisionId && <span className="tag">当前</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {!!plans?.revisions.length && <details className="card history">
+        <summary><History />历史版本（{plans.revisions.length}）<ChevronDown /></summary>
+        {plans.revisions.slice().reverse().map(r => (
+          <div className="space-row row" key={r.id}>
+            <strong>v{r.number}</strong> {formatShanghai(r.confirmed_at)} · {r.confirmed_by}
+            {r.id === plans.currentRevisionId && <span className="chip chip-ok">当前</span>}
+          </div>
+        ))}
+      </details>}
     </div>
   )
 }

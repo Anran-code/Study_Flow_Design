@@ -53,7 +53,7 @@ function rejected(err: ApiError) {
   }
 }
 
-export function usePlanningRun(url: string, onReady: () => void) {
+export function usePlanningRun(url: string, onReady: (id: string) => void) {
   const { me } = useAuth()
   const key = 'studyflow:planning:' + JSON.stringify([me?.personId, url])
   const [pending, setPending] = useState(() => restore(key))
@@ -93,7 +93,7 @@ export function usePlanningRun(url: string, onReady: () => void) {
         remember({ runId: result.runId })
       } else {
         remember(null)
-        if (result.proposalId) onReady()
+        if (result.proposalId) onReady(result.proposalId)
       }
     } catch (err) {
       if (controller.signal.aborted && controller.signal.reason !== 'timeout') return

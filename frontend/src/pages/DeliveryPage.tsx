@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CircleCheck, CircleDashed, CircleAlert, ExternalLink, Paperclip } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { canManage } from '../auth/AuthContext'
 import { ApiError, api } from '../api/client'
 import { collaborationApi } from '../api/endpoints'
-import type { Evidence } from '../api/types'
+import type { Evidence, Task } from '../api/types'
 import { formatShanghai } from '../lib/time'
-import { useCurrentWorkspace } from './NotConnected'
+import { useAssignmentContext } from '../app/useAssignmentContext'
 
 /**
  * 交付完整性检查 (D-01).
@@ -32,8 +35,10 @@ const STATUS_LABEL = {
 } as const
 
 export function DeliveryPage() {
-  const { workspaceId } = useCurrentWorkspace()
-  const assignmentId = `${workspaceId}-assignment`
+  const { workspaceId, assignmentId, role } = useAssignmentContext()
+  const [filter, setFilter] = useState<CoverageItem['status'] | null>(null)
+  const [picked, setPicked] = useState('')
+  const [tasks, setTasks] = useState<Task[]>([])
   const [coverage, setCoverage] = useState<CoverageResponse | null>(null)
   const [evidence, setEvidence] = useState<Evidence[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -41,10 +46,12 @@ export function DeliveryPage() {
 
   const load = useCallback(async () => {
     try {
-      const [c, e] = await Promise.all([
+      const [c, e, t] = await Promise.all([
         api.get<CoverageResponse>(collaborationApi.coverage(workspaceId, assignmentId)),
         api.get<{ evidence: Evidence[] }>(collaborationApi.evidence(workspaceId, assignmentId)),
+        api.get<{ tasks: Task[] }>(collaborationApi.tasks(workspaceId, assignmentId)),
       ])
+      setTasks(t.tasks)
       setCoverage(c)
       setEvidence(e.evidence)
       setError(null)
@@ -71,103 +78,69 @@ export function DeliveryPage() {
     }
   }
 
+  const rows = coverage?.requirements.filter(item => !filter || item.status === filter) ?? []
+  const selected = rows.find(item => item.requirementId === picked)
+  const materials = selected ? evidence.filter(e => selected.evidenceIds.includes(e.id)) : evidence
+  const summary = coverage?.summary
+
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1>交付完整性检查</h1>
-          <p className="muted">
-            列出每条要求是否已有证据。已核验只表示负责人确认过该证据，不代表内容质量达标。
-          </p>
+          <p className="muted">选一条要求查看任务和证据。已核验只表示检查过材料，不代表内容达标。</p>
         </div>
       </header>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
 
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {coverage && (
-        <div className="legend">
-          <span className="chip chip-none">缺少证据 {coverage.summary.missing}</span>
-          <span className="chip chip-warn">待核验 {coverage.summary.unverified}</span>
-          <span className="chip chip-ok">已核验 {coverage.summary.covered}</span>
-          <span className="chip chip-unknown">共 {coverage.summary.total} 条要求</span>
+      {summary && <section className="card coverage">
+        <div className="between"><h2>要求覆盖情况</h2><strong>{summary.covered} / {summary.total} 已核验</strong></div>
+        <div className="distribution" aria-hidden="true">
+          <i style={{ flex: summary.covered }} /><i style={{ flex: summary.unverified }} /><i style={{ flex: summary.missing }} />
         </div>
-      )}
+        <div className="row filters">
+          <button aria-pressed={!filter} onClick={() => { setFilter(null); setPicked('') }}>全部 {summary.total}</button>
+          {(['MISSING', 'UNVERIFIED', 'COVERED'] as const).map(state =>
+            <button key={state} aria-pressed={filter === state} onClick={() => { setFilter(state); setPicked('') }}>
+              <i className={state} />{STATUS_LABEL[state]} {state === 'MISSING' ? summary.missing : state === 'COVERED' ? summary.covered : summary.unverified}
+            </button>
+          )}
+        </div>
+        {!summary.total && <Link to="/requirements">还没有要求，去添加要求 →</Link>}
+        {!!summary.total && !rows.length && <p className="muted">没有符合筛选条件的要求。</p>}
+        {rows.map(item => {
+          const chosen = selected === item
+          const Icon = item.status === 'COVERED' ? CircleCheck : item.status === 'UNVERIFIED' ? CircleDashed : CircleAlert
+          return <button key={item.requirementId} className="check-row" aria-pressed={chosen} onClick={() => setPicked(chosen ? '' : item.requirementId)}>
+            <Icon className={item.status} />
+            <div><strong>{item.text}</strong><small>
+              {item.taskIds.length ? '关联任务　' + item.taskIds.map(id => tasks.find(t => t.id === id)?.title || '未命名任务').join('、') : '无关联任务'}
+            </small></div>
+            <span className="paper"><Paperclip />{item.evidenceIds.length}</span>
+            <span className={'chip chip-' + (item.status === 'COVERED' ? 'ok' : item.status === 'UNVERIFIED' ? 'pending' : 'none')}>
+              {STATUS_LABEL[item.status]}
+            </span>
+          </button>
+        })}
+      </section>}
 
-      <section className="card">
-        <h2>要求覆盖情况</h2>
-        {!coverage || coverage.requirements.length === 0 ? (
-          <p className="muted">还没有要求，先去“作业要求确认”添加。</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>要求</th>
-                <th>关联任务</th>
-                <th>关联证据</th>
-                <th>状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {coverage.requirements.map((item) => (
-                <tr key={item.requirementId}>
-                  <td>{item.text}</td>
-                  <td>{item.taskIds.length === 0 ? <span className="muted">无任务</span> : item.taskIds.length}</td>
-                  <td>{item.evidenceIds.length}</td>
-                  <td>
-                    <span
-                      className={`chip chip-${
-                        item.status === 'COVERED' ? 'ok' : item.status === 'UNVERIFIED' ? 'warn' : 'none'
-                      }`}
-                    >
-                      {STATUS_LABEL[item.status]}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>证据清单</h2>
-        {evidence.length === 0 ? (
-          <p className="muted">还没有证据。</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>证据</th>
-                <th>核验</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {evidence.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    <a href={e.url} target="_blank" rel="noreferrer">
-                      {e.label ?? e.url}
-                    </a>
-                  </td>
-                  <td>
-                    {e.verifiedAt ? (
-                      <span className="chip chip-ok">已核验 {formatShanghai(e.verifiedAt)}</span>
-                    ) : (
-                      <span className="chip chip-warn">未核验</span>
-                    )}
-                  </td>
-                  <td>
-                    <button onClick={() => toggleVerify(e)} disabled={busy}>
-                      {e.verifiedAt ? '撤销核验' : '标记为已核验'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      {coverage && <section className="card evidence">
+        <div className="between">
+          <h2><Paperclip />{selected ? '关联证据' : '全部证据'}（{materials.length}）</h2>
+          {selected && <button className="link" onClick={() => setPicked('')}>显示全部</button>}
+        </div>
+        {selected && <p className="muted">{selected.text}</p>}
+        {!materials.length && <p className="notice">{selected ? '缺少证据，请联系对应任务负责人补充材料。' : '暂无证据。'}</p>}
+        {materials.map(e => <div className="check-row" key={e.id}>
+          <div>
+            <a href={e.url} target="_blank" rel="noreferrer">{e.label || e.url} <ExternalLink size={15} /></a>
+            <small>{e.verifiedAt ? '已核验 · ' + e.verifiedBy + ' · ' + formatShanghai(e.verifiedAt) : '未核验'}</small>
+          </div>
+          {canManage(role) && <button className={e.verifiedAt ? 'quiet' : 'primary'} onClick={() => toggleVerify(e)} disabled={busy}>
+            {e.verifiedAt ? '撤销核验' : '标记为已核验'}
+          </button>}
+        </div>)}
+      </section>}
     </div>
   )
 }

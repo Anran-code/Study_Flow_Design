@@ -98,7 +98,7 @@ async function main() {
   await sleep(3000)
   const afterLogin = await evalJs(cdp, `location.pathname`)
   console.log(`  登录后路径: ${afterLogin}`)
-  const loggedIn = afterLogin === '/availability'
+  const loggedIn = afterLogin === '/workbench'
   console.log(`  ${loggedIn ? 'PASS' : 'FAIL'}  登录成功并进入主页面`)
 
   // 2. Reload the page. The CSRF token is in-memory only, so it is gone now,

@@ -36,7 +36,9 @@ def actor(request:Request):
     with transaction() as c:return session_actor(c,request.cookies.get('studyflow_session'),request.headers.get('X-CSRF-Token'),request.method not in ('GET','HEAD','OPTIONS'))
 
 from .planning.routes import router as planning_router
+from .workbench import router as workbench_router
 app.include_router(planning_router(actor))
+app.include_router(workbench_router(actor))
 
 @app.get('/health/live')
 def live():return {'status':'ok'}

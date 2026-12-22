@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Brand } from '../app/Shared'
 import { ApiError } from '../api/client'
 import { useAuth } from './AuthContext'
 
@@ -30,8 +31,8 @@ export function LoginPage() {
   return (
     <div className="login-shell">
       <form className="login-card" onSubmit={onSubmit}>
-        <h1>StudyFlow</h1>
-        <p className="muted">第 24 组 · Part III 原型</p>
+        <Brand />
+        <h1>登录工作区</h1>
 
         <label>
           账号
@@ -58,7 +59,7 @@ export function LoginPage() {
         <button type="submit" disabled={busy}>
           {busy ? '登录中…' : '登录'}
         </button>
-        <p className="hint">使用演示种子账号（yong / dong / li），口令由组内统一设置。</p>
+        <p className="hint">演示账号　yong · dong · li</p>
       </form>
     </div>
   )

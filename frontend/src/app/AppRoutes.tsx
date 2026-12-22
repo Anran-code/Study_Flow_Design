@@ -7,6 +7,8 @@ import { PlanPage } from '../pages/PlanPage'
 import { RequirementsPage } from '../pages/RequirementsPage'
 import { TasksPage } from '../pages/TasksPage'
 import { DeliveryPage } from '../pages/DeliveryPage'
+import { WorkbenchProvider } from './WorkbenchContext'
+import { WorkbenchPage } from '../pages/WorkbenchPage'
 import { useAssignmentContext } from './useAssignmentContext'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -18,13 +20,13 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 function PlanRoute() {
   const ctx = useAssignmentContext()
-  if (!ctx) return <p className="muted">加入空间后即可查看计划。</p>
   return (
     <PlanPage
       key={ctx.assignmentId}
       workspaceId={ctx.workspaceId}
       assignmentId={ctx.assignmentId}
       canConfirm={ctx.canConfirm}
+      assignmentDeadline={ctx.assignment.deadline}
     />
   )
 }
@@ -37,11 +39,12 @@ export function AppRoutes() {
         path="/"
         element={
           <RequireAuth>
-            <AppShell />
+            <WorkbenchProvider><AppShell /></WorkbenchProvider>
           </RequireAuth>
         }
       >
-        <Route index element={<Navigate to="/availability" replace />} />
+        <Route index element={<Navigate to="/workbench" replace />} />
+        <Route path="workbench" element={<WorkbenchPage />} />
         <Route path="availability" element={<AvailabilityPage />} />
         <Route path="plans" element={<PlanRoute />} />
         <Route path="requirements" element={<RequirementsPage />} />

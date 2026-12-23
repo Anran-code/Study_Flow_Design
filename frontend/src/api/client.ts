@@ -106,6 +106,7 @@ export function setUnauthenticatedHandler(handler: (() => void) | null): void {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
+  binary?: boolean
   body?: unknown
   /** Extra headers, e.g. Idempotency-Key for plan confirmation. */
   headers?: Record<string, string>
@@ -126,7 +127,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const identity = slot
   if (path === '/api/auth/login') headers['X-StudyFlow-Tab'] = '1'
   else if (identity) headers['X-StudyFlow-Slot'] = identity
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.body instanceof Blob) headers['Content-Type'] = 'application/octet-stream'
+  else if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.binary) headers.Accept = 'application/octet-stream'
   if (method !== 'GET' && !CSRF_EXEMPT.has(path)) {
     if (!csrfToken) throw new ApiError(403, { error: { code: 'CSRF_FAILED' } })
     headers['X-CSRF-Token'] = csrfToken
@@ -138,7 +141,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       method,
       headers,
       credentials: 'same-origin',
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     })
   } catch (cause) {
@@ -150,6 +153,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (identity !== slot) throw new DOMException('Session changed','AbortError')
   if (response.status === 204) return undefined as T
 
+  if (response.ok && options.binary) return await response.blob() as T
   const text = await response.text()
   let parsed: unknown = null
   if (text) {
@@ -168,6 +172,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
+  download: (path: string) => request<Blob>(path, { binary: true }),
   get: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'GET' }),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>

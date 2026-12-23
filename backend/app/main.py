@@ -47,6 +47,8 @@ from .planning.routes import router as planning_router
 from .workbench import router as workbench_router
 app.include_router(planning_router(actor))
 app.include_router(workbench_router(actor))
+from .evidence_files import router as files_router
+app.include_router(files_router(actor))
 from .handoff import router as handoff_router
 app.include_router(handoff_router(actor))
 
@@ -193,6 +195,8 @@ def list_evidence(wid:str,aid:str,user=Depends(actor)):
     with transaction() as c:return co.list_evidence(c,user,wid,aid)
 @app.post('/api/workspaces/{wid}/assignments/{aid}/evidence',status_code=201)
 def create_evidence(wid:str,aid:str,body:EvidenceCreate,user=Depends(actor)):
+    if body.kind != 'LINK' or not body.url.lower().startswith(('http://','https://')):
+        raise DomainError('INVALID_REQUEST',422)
     with transaction() as c:return co.create_evidence(c,user,wid,aid,body,str(uuid.uuid4()))
 @app.post('/api/workspaces/{wid}/assignments/{aid}/evidence/{eid}/verification')
 def verify_evidence(wid:str,aid:str,eid:str,body:EvidenceVerify,user=Depends(actor)):

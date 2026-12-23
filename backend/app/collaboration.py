@@ -366,6 +366,8 @@ def update_task(c, actor, wid, aid, tid, body):
 
 def _load_task(c, aid, tid):
     r = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
+    if not r:
+        raise DomainError('NOT_FOUND', 404)
     reqs = [x['requirement_id'] for x in c.execute('SELECT requirement_id FROM task_requirement WHERE task_id=%s', (tid,)).fetchall()]
     return _task(r, reqs)
 
@@ -470,9 +472,15 @@ def set_task_blocked(c, actor, wid, aid, tid, body):
 
 # ------------------------------------------------------------------ evidence --
 
+EVIDENCE_METADATA = """
+    SELECT e.*, f.filename, octet_length(f.content) AS file_size
+    FROM evidence e LEFT JOIN evidence_file f ON f.evidence_id=e.id
+"""
+
+
 def list_evidence(c, actor, wid, aid):
     scope(c, actor, wid, aid)
-    rows = c.execute('SELECT * FROM evidence WHERE assignment_id=%s ORDER BY created_at, id', (aid,)).fetchall()
+    rows = c.execute(EVIDENCE_METADATA + ' WHERE e.assignment_id=%s ORDER BY e.created_at, e.id', (aid,)).fetchall()
     tasks = c.execute('SELECT evidence_id, task_id FROM evidence_task WHERE assignment_id=%s', (aid,)).fetchall()
     reqs = c.execute(
         'SELECT evidence_id, requirement_id FROM evidence_requirement WHERE assignment_id=%s', (aid,)
@@ -490,6 +498,8 @@ def _evidence(r, task_ids, requirement_ids):
         'id': r['id'],
         'assignmentId': r['assignment_id'],
         'url': r['url'],
+        'filename': r['filename'],
+        'fileSize': r['file_size'],
         'kind': r['kind'],
         'label': r['label'],
         'taskIds': task_ids,
@@ -520,7 +530,7 @@ def create_evidence(c, actor, wid, aid, body, eid):
 
 
 def _load_evidence(c, aid, eid):
-    r = c.execute('SELECT * FROM evidence WHERE id=%s AND assignment_id=%s', (eid, aid)).fetchone()
+    r = c.execute(EVIDENCE_METADATA + ' WHERE e.id=%s AND e.assignment_id=%s', (eid, aid)).fetchone()
     if not r:
         raise DomainError('NOT_FOUND', 404)
     tasks = [x['task_id'] for x in c.execute('SELECT task_id FROM evidence_task WHERE evidence_id=%s', (eid,)).fetchall()]
@@ -613,7 +623,7 @@ def _record_replacement(c,actor,aid,eid,action):
     if old['verifiedAt']:
         raise DomainError('UNVERIFY_FIRST',409)
     c.execute('INSERT INTO work_event(assignment_id,actor_id,action,reason) VALUES(%s,%s,%s,%s)',
-              (aid,actor,action,eid+' '+old['url']))
+              (aid,actor,action,eid+' '+(old['filename'] or old['url'])))
 
 
 def replace_evidence(c,actor,wid,aid,eid,body):
@@ -621,5 +631,6 @@ def replace_evidence(c,actor,wid,aid,eid,body):
     if not body.url.lower().startswith(('http://','https://')):
         raise DomainError('INVALID_REQUEST',422)
     _record_replacement(c,actor,aid,eid,'替换成果')
-    c.execute('UPDATE evidence SET url=%s,label=%s WHERE id=%s',(body.url,body.label,eid))
+    c.execute('DELETE FROM evidence_file WHERE evidence_id=%s', (eid,))
+    c.execute("UPDATE evidence SET kind='LINK',url=%s,label=%s WHERE id=%s",(body.url,body.label,eid))
     return _load_evidence(c,aid,eid)

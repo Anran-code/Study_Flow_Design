@@ -72,3 +72,11 @@ Remove-Item Env:STUDYFLOW_DEMO_PASSWORD
 测试要求STUDYFLOW_TEST_DATABASE_URL，缺失时数据库测试会明确跳过；不能将跳过计为通过。测试在指定测试库创建随机sf_test_开头的schema，完成后只清理该schema。不要指向生产库。并发测试使用独立连接和线程屏障；schema清理仅为测试夹具，与产品删除功能无关。
 
 [OpenAPI](../docs/openapi.json) · [个人交接](../docs/雍致鸣_实现交接.md) · [验证报告](../evidence/consistency/验证报告.md)
+
+## 本地成果文件
+
+已有环境升级时，加载目标数据库环境变量后在项目根目录运行 python -m backend.app.db，再重启 API。007_evidence_files.sql 新增附件表，保留原链接和账号。无需重新初始化演示数据。
+
+- 在作业的 evidence 路径下 POST /files，二进制请求体使用 application/octet-stream，查询参数提供 filename、可选 label 以及 taskId、requirementId、replace 三者之一。taskId 从服务端读取关联要求，限任务负责人和管理者提交。直接补交要求或替换现有成果仅限管理者。
+- 文件大小为 1 到 20,971,520 字节。PostgreSQL 在一次事务中保存成果、关联关系及文件内容。列表只读取元数据。GET /{eid}/file 按当前会话和小组成员身份下载。归档后仍允许下载。替换或移除成果会清除旧文件，变更记录保留旧文件名。
+- 文件由当前后端服务保存。组员需要连接同一服务和数据库才能互相下载。Git 拉取只同步程序。演示版不提供在线预览、内容扫描或版本恢复。

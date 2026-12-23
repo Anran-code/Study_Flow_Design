@@ -132,3 +132,11 @@ dialog .actions { justify-content: end }
 .window-chips { display: flex; flex-wrap: wrap; margin-top: 8px; gap: 6px }
 .calendar-reading summary { color: var(--accent) }
 .collection .actions { gap: 20px }
+
+.evidence-form { display: grid; gap: 12px; min-width: 0; width: 100%; padding: 12px 0 }
+.evidence-form label { display: grid; gap: 5px; min-width: 0 }
+.evidence-form input { min-width: 0; width: 100%; max-width: 100% }
+.evidence-form input[type=file] { padding: 10px; border: 1px dashed var(--line); border-radius: 10px }
+.evidence-download { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+.evidence-download .link { white-space: normal; text-align: left; overflow-wrap: anywhere }
+.evidence-download small { display: block }

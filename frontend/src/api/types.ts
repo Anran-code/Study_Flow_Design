@@ -177,6 +177,8 @@ export interface Evidence {
   id: string
   assignmentId: string
   url: string
+  filename?: string | null
+  fileSize?: number | null
   kind: EvidenceKind
   label: string | null
   taskIds: string[]

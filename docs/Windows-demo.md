@@ -1,0 +1,51 @@
+# StudyFlow Windows 演示交接
+
+从仓库根目录双击脚本。两个入口使用同一份本地数据库配置，适用于 Windows 本机演示。无需复制其他同学的 .data 或 .venv 目录。
+
+## 1. 获取版本
+
+先保存自己的改动。在已有仓库的终端执行以下命令。
+
+```powershell
+git fetch origin
+git switch codex/yong-workbench-fixes
+git pull --ff-only origin codex/yong-workbench-fixes
+```
+
+首次获取也可以直接克隆分支。
+
+```powershell
+git clone --branch codex/yong-workbench-fixes https://github.com/Anran-code/Study_Flow_Design.git
+cd Study_Flow_Design
+```
+
+## 2. 启动
+
+建议使用 Python 3.13、Node.js 24（含 npm）、PostgreSQL 17（含 pg_ctl、initdb、pg_dump、pg_restore）。确保 python、node、npm 在 PATH 中。脚本会查找 PostgreSQL 17 默认安装目录、项目的 .data/runtime/pgsql/bin 和系统 PATH。自定义位置可在同一 PowerShell 窗口中指定。
+
+```powershell
+$env:STUDYFLOW_PG_BIN = 'D:\PostgreSQL\17\bin'
+.\Start-StudyFlow.cmd
+```
+
+- 双击根目录 [Start-StudyFlow.cmd](../Start-StudyFlow.cmd)。首次联网准备虚拟环境和前端依赖，调用 Start-Database.ps1 初始化独立数据库，应用迁移，然后启动 API、排程进程、通知进程和前端。默认关闭外部 AI。若 PowerShell 不允许运行项目脚本，按本机策略处理，启动器不会修改系统策略。
+- 打开 [工作台](http://127.0.0.1:5174/workbench)，优先使用 Edge。首次进入空库请注册，保存恢复码。组长创建作业和小组，侧栏“另开账号”可注册另外两人。**不会自动生成预置账号。**
+- 已有数据库会沿用配置并执行增量迁移。更新代码前请退出旧服务，避免复用旧进程。默认前端 5174、API 8001，新建数据库用 15465，已有项目沿用本目录 .data/database-env.ps1 配置的端口。端口冲突时先检查占用，日志在 .data/start-*.log 和 .data/postgres.log。
+- 可在“任务与依赖 → 添加成果 → 本地文件”上传[模拟记录表](图书馆座位记录样例.csv)，单个文件上限 20 MB。用组长账号下载、核验。任务全部验收、要求全部确认且关联成果都核验后，返回工作台结束作业并归档。
+- 每人自行启动时，账号、作业和附件仅属于各自电脑。想演示同一小组请在同一台电脑上使用多个标签页。推送代码不会同步本地数据。
+
+## 3. 清空本地演示数据（可选）
+
+**只在需要从注册重新开始时执行，正常启动和升级无需清库。**
+
+1. 等排程结束并关闭所有 StudyFlow 标签页，避免浏览器保存的草稿影响下一轮演示。
+2. 双击根目录 [Clear-StudyFlow.cmd](../Clear-StudyFlow.cmd)，核对数据库路径、端口及数量。直接回车取消。只看范围可在 PowerShell 运行 `.\Clear-StudyFlow.cmd --check`。
+3. 大写输入 `RESET` 并回车。脚本锁定业务表，先备份并验证文件可读取，随后在事务中清空并检查结果。备份或校验失败时不会提交清空操作。
+4. 这会删除全部账号、恢复码、会话、小组、邀请、作业（含归档）、要求、任务、附件、日历、排程、通知和变更记录。保留结构、迁移记录、配置和备份。不会处理 studyflow_test、其他目录的数据库、Git 仓库或原始上传文件。
+5. 成功后重新打开启动脚本并注册。登录页列出的演示账号仅在另行初始化种子数据后存在。
+
+备份在本仓库 .data/backups 下，包含账号数据和附件，不包含登录会话。请勿分享或提交该目录。需要恢复时先用 pg_restore 将指定 .dump 文件还原到单独的空数据库，核对内容后再决定是否切换。旧的 scripts/reset_demo.py 会重建样例数据，和本清空脚本用途不同。
+
+## 4. 本轮验证
+
+Windows 本机启动及重复启动检查通过。隔离集群中实测取消保留数据、确认后清空、数据库停止时自动启动、备份恢复。还原后核对了 3 个账号和模拟附件的原始字节。当前版本清理 26 张业务表，保留 schema_migration；表清单不匹配时停止。

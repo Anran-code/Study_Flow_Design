@@ -1,5 +1,9 @@
 # StudyFlow — Part III 设计细化与实现
 
+**Windows 演示**　[启动与交接指南](docs/Windows-demo.md) · [启动系统](Start-StudyFlow.cmd) · [清空本机演示库](Clear-StudyFlow.cmd)
+
+下载完整分支后双击 Start-StudyFlow.cmd。已有账号直接登录，新库请注册。清空脚本会删除全部账号和附件，日常启动无需运行它。
+
 **2026-12-22 合并验收**　[九项交付索引](deliverables/README.md) · [功能联调](evidence/integration/2bf08d9/README.md) · [性能复测](evidence/performance/2bf08d9/README.md)
 
 管理者可以在计划页首次排程、重新排程、比较变化并恢复中断的请求。可选用 DeepSeek 解析偏好，默认关闭。独立 Worker 生成的草案需要人工确认才会生效。请参阅[实现交接及本地联调](docs/李一芃_实现交接.md)、[联调记录](evidence/agent/联调记录.md)和[算法验证报告](evidence/scheduling/验证报告.md)。

@@ -7,7 +7,7 @@ import { ApiError, api } from '../api/client'
 import { collaborationApi, plansApi } from '../api/endpoints'
 import type { ConfirmBody, ConfirmReceipt, Interval, PlanDetail, PlansResponse, Task } from '../api/types'
 import { formatShanghai } from '../lib/time'
-import { Reschedule } from './Reschedule'
+import { Reschedule, ScheduleSource } from './Reschedule'
 import { DraftBlocks, type Block, type PlanDiff } from './DraftBlocks'
 import { violationLabel } from '../lib/planning'
 
@@ -33,6 +33,7 @@ interface ProposalView {
   confirmBy: string | null
   planningBoundary: Interval
   runId: string | null
+  aiResult?: string | null
   blocks: Block[]
   diff: PlanDiff | null
 }
@@ -217,6 +218,7 @@ export function PlanPage({
       revisionId={plans.currentRevisionId}
       boundary={previous?.planningBoundary}
       deadline={deadline}
+      titles={titles}
       disabled={busy || loading || loadFailed || !!failure?.retry}
       onReady={showResult}
     />
@@ -283,6 +285,7 @@ export function PlanPage({
             <span className="chip chip-pending">{draft.runId ? (draft.basePlanRevisionId ? '重排草案' : '排程草案') : '演示样例 · 非算法生成'}</span>
             {draft.confirmBy && <span>请在 {formatShanghai(draft.confirmBy, true, true)} 前确认</span>}
           </div>
+          {draft.aiResult && <ScheduleSource reason={draft.aiResult} count={draft.blocks.length} />}
           <Timeline key={draft.proposalId} blocks={draft.blocks} titles={titles} />
           {draft.basePlanRevisionId && draft.diff && <div className="comparison">
             <h3>对比正式计划 · 调整 {draft.diff.movedTaskCount} · 新增 {draft.diff.changes.length - draft.diff.movedTaskCount} · 移除 {draft.diff.removed?.length ?? 0}</h3>

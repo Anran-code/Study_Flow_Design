@@ -9,6 +9,7 @@ import multiprocessing
 import time
 from datetime import datetime,timezone
 from ..contracts import DomainError
+from ..agent.ai_scheduler import generate
 from ..agent.preferences import choose
 from ..scheduling.rules import fixed_task_ids, validate_candidate
 from ..scheduling.solver import solve, diff, prepare
@@ -30,8 +31,17 @@ def compute(run):
     prepared = prepare(basis)
     if prepared[1]:
         return prepared[1],{'tools':tools}
-    preference,model = choose(run)
     gate('simulate_schedule')
+    algorithm = request['algorithm']
+    if algorithm == 'AI':
+        result, model = generate(run, prepared[0])
+        if result is not None:
+            gate('create_plan_proposal')
+            return result, {'tools': tools, 'model': model, 'algorithm': 'AI'}
+        algorithm = 'LIGHTWEIGHT'
+        preference = 'KEEP_CURRENT' if request['operation'] == 'REPLAN' else 'EARLY_FINISH'
+    else:
+        preference, model = choose(run)
     remaining = (run['deadline_at']-datetime.now(timezone.utc)).total_seconds()
     if remaining <= 0:
         raise DomainError('RUN_NOT_ACTIVE')
@@ -43,10 +53,14 @@ def compute(run):
         result = {'kind':'NEEDS_INPUT','reason':'CANDIDATE_INVALID','violations':violations} if violations else {
             'kind':'FEASIBLE','candidateBlocks':candidate,'diff':diff(basis,candidate)}
     else:
-        result = solve(basis,request['algorithm'],preference,min(remaining,2 if request['algorithm']=='LIGHTWEIGHT' else 30),prepared=prepared)
+        result = solve(basis, algorithm, preference, min(remaining, 2 if algorithm == 'LIGHTWEIGHT' else 30),
+                       prepared=prepared)
     if result['kind']=='FEASIBLE':
         gate('create_plan_proposal')
-    return result,{'tools':tools,'model':model,'preference':preference}
+    diagnostics = {'tools': tools, 'model': model, 'preference': preference}
+    if request['algorithm'] == 'AI':
+        diagnostics['algorithm'] = algorithm
+    return result, diagnostics
 
 
 def child(run,connection):

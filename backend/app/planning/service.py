@@ -181,11 +181,14 @@ def proposal_view(c,p,assignment):
         confirm_by = min((instant(b['startAt']) for b in p['blocks'] if not b.get('fixed')), default=None)
         if confirm_by and confirm_by < datetime.now(timezone.utc):
             reasons.append('START_TIME_PASSED')
-    r = c.execute('SELECT id,outcome FROM planning_run WHERE proposal_id=%s',(p['id'],)).fetchone()
+    r = c.execute("""SELECT id, outcome, request->>'algorithm' AS requested,
+                     diagnostics->'model'->>'reasonCode' AS reason
+                     FROM planning_run WHERE proposal_id=%s""",(p['id'],)).fetchone()
     return {'proposalId':p['id'],'basisToken':p['basis_token'],'basePlanRevisionId':p['base_revision_id'],
             'status':'STALE' if reasons else p['status'], 'staleReasons':reasons, 'blocks':p['blocks'],
             'confirmBy':confirm_by.isoformat() if confirm_by else None,
             'planningBoundary':p['boundary'],'runId':r['id'] if r else None,
+            'aiResult': r['reason'] if r and r['requested'] == 'AI' else None,
             'diff':r['outcome'].get('diff') if r else None,'currentPlanRevisionId':assignment['current_revision_id']}
 
 

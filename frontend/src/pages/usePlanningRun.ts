@@ -14,6 +14,7 @@ export interface Run {
     violations?: { code: string }[]
   } | null
   diagnostics?: {
+    algorithm?: string
     preference?: string
     model?: { status: string; reasonCode: string; calls: number }
   }

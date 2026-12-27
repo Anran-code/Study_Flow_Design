@@ -14,6 +14,10 @@ MAX_TASKS = 12
 MAX_SLOTS = 12
 MAX_CHOICES = 3
 REPAIR_SECONDS = 0.2
+RESERVED = re.compile(
+    r'[TP]\d+|\d+(?:[:：./-]\d+)+|(?:星期|周|礼拜)[一二三四五六日天末]'
+    r'|[一二两三四五六七八九十]{1,3}[点时]|凌晨|早上|上午|中午|下午|傍晚|晚上|晚间|今天|明天|后天'
+)
 PROMPT = """按 intent 为每个任务安排时间。只输出 JSON，如 {"picks":{"T1":[2,3],"T2":[5]}}。
 times 是全组统一的北京时间表，数字是开始时刻的 ID，不是数组下标。每项任务只能从自己的 starts 中选 ID。
 先在 times 中找出符合日期和时段偏好的 ID，排除要求留空的日期和时段。按依赖顺序选首选，
@@ -53,6 +57,46 @@ def slot_starts(windows, duration, earliest, latest_end, previous):
     return sorted(selected)
 
 
+def resolve_intent(intent, tasks, aliases, people):
+    """Resolve a reference once. Never run replacements over generated aliases."""
+    refs = {}
+    for task in tasks:
+        title = (task.get('title') or '').strip()
+        if title:
+            refs.setdefault(title, set()).add(aliases[task['id']])
+    for pid, alias in people.items():
+        refs.setdefault(pid, set()).add(alias)
+
+    # Explicit 「title」 works even for a number or a one-character title.
+    # Otherwise consume identifiers and time expressions before matching names.
+    names = [n for n in refs if n and n in intent and (len(n) > 1 or n in people or len(refs[n]) > 1)
+             and not n.isnumeric() and not RESERVED.search(n)]
+    pattern = r'「(?P<quoted>[^「」]+)」|' + RESERVED.pattern
+    if names:
+        choices = '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+        pattern += rf'|(?<![a-zA-Z0-9_])(?P<name>{choices})(?![a-zA-Z0-9_])'
+
+    parts, pos = [], 0
+    for match in re.finditer(pattern, intent):
+        if not match.lastgroup:
+            continue
+        name = match[match.lastgroup]
+        if name not in refs:
+            continue
+        if len(refs[name]) != 1:
+            return None
+        if match.lastgroup == 'name' and name not in people:
+            # Bare Chinese titles need a boundary or a task cue, not just a substring.
+            before, after = intent[:match.start()], intent[match.end():]
+            left = not before[-1:].isalnum() or before.endswith(('的', '把', '做', '完成', '安排', '先', '再'))
+            right = not after[:1].isalnum() or after.startswith(('优先', '先做', '安排', '排在', '稍', '尽量', '放在'))
+            if not (left and right):
+                continue
+        parts.extend((intent[pos:match.start()], next(iter(refs[name]))))
+        pos = match.end()
+    return ''.join(parts) + intent[pos:]
+
+
 def catalog(basis, prepared, intent):
     tasks, order, fixed, windows, _, _, lower, upper = prepared
     movable = [tid for tid in order if tid not in fixed]
@@ -64,6 +108,9 @@ def catalog(basis, prepared, intent):
     # Stable aliases also shown in the UI. No names, raw calendars or documents in the catalog.
     aliases = {tid: f'T{i}' for i, tid in enumerate(sorted(t['id'] for t in basis['tasks']), 1)}
     people = {p: f'P{i}' for i, p in enumerate(sorted({tasks[t]['person_id'] for t in movable}), 1)}
+    intent = resolve_intent(intent, basis['tasks'], aliases, people)
+    if intent is None:
+        return None, 'AMBIGUOUS_TASK_REFERENCE'
     old = {b['taskId']: b for b in basis['oldBlocks']}
     occupied = {p: [] for p in people}
     ends = {}
@@ -76,9 +123,8 @@ def catalog(basis, prepared, intent):
             latest[pred] = min(latest.get(pred, upper), seconds(b['startAt']))
 
     starts_by_task = {}
-    names = dict(people)
     for tid in movable:
-        task, alias = tasks[tid], aliases[tid]
+        task = tasks[tid]
         pid, preds = task['person_id'], task['predecessors']
         earliest = max([lower] + [ends[p] for p in preds])
         previous = seconds(old[tid]['startAt']) if tid in old else None
@@ -88,8 +134,6 @@ def catalog(basis, prepared, intent):
             return None, 'NO_CANDIDATES'
         ends[tid] = starts[0] + task['duration_seconds']
         starts_by_task[tid] = starts
-        if task.get('title'):
-            names[task['title']] = alias
 
     # A predecessor must leave enough time for even its latest possible successor.
     for tid in reversed(movable):
@@ -115,10 +159,6 @@ def catalog(basis, prepared, intent):
             row['previous'] = ids[previous]
         rows[alias] = row
 
-    # Replace exact task titles and login IDs if a user included them in their text.
-    pattern = '|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True) if name)
-    if pattern:
-        intent = re.sub(pattern, lambda m: names[m.group()], intent)
     content = json.dumps({'intent': intent, 'now': label(seconds(basis['now'])),
                           'times': {i: label(s) for s, i in ids.items()}, 'tasks': rows},
                          ensure_ascii=False, separators=(',', ':'))
@@ -162,6 +202,9 @@ def generate(run, prepared):
     basis = run['basis']
     options, content = catalog(basis, prepared, run['request']['intentText'])
     if not options:
+        if content == 'AMBIGUOUS_TASK_REFERENCE':
+            return ({'kind': 'NEEDS_INPUT', 'reason': 'INPUT_INVALID', 'violations': [{'code': content}]},
+                    {'status': 'SKIPPED', 'reasonCode': content, 'calls': 0})
         return None, {'status': 'FALLBACK', 'reasonCode': content, 'calls': 0}
     reply, meta = request_json(run, content, prompt=PROMPT, max_tokens=256)
     if reply is None:

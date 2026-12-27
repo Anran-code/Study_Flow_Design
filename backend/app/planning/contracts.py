@@ -21,6 +21,9 @@ class PlanningRequest(DTO):
     keepTaskIds: list[str] = Field(default_factory=list, max_length=1000)
     assistantEnabled: bool = False
     intentText: str = Field(default='', max_length=2000)
+    # T1, T2, ... in the order shown when the user wrote the AI request.
+    # Omit absent values so requests saved before this field replay unchanged.
+    expectedTaskIds: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     preference: Literal['EARLY_FINISH', 'KEEP_CURRENT'] | None = None
     # Explicit selection until the team reviews the comparison evidence.
     algorithm: Literal['LIGHTWEIGHT', 'CP_SAT', 'AI']

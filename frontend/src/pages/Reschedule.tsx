@@ -89,7 +89,11 @@ interface Props {
 export function Reschedule({ url, revisionId, boundary, deadline, titles, disabled, onReady }: Props) {
   const { busy, pending, run, error, send, dismiss } = usePlanningRun(url, onReady)
   const [smart, setSmart] = useState(false)
-  const [intent, setIntent] = useState('')
+  const taskIds = Array.from(titles.keys()).sort()
+  const [intent, setIntent] = useState({ text: '', ids: taskIds })
+  // An automatic refresh must not silently rebind numbers already in the text.
+  const changed = !!intent.text.trim() && (intent.ids.length !== taskIds.length ||
+    intent.ids.some((id, index) => id !== taskIds[index]))
   const [invalid, setInvalid] = useState('')
   const waiting = !!pending && !busy && (!!error || 'body' in pending)
   const active = waiting ? null : pending
@@ -100,7 +104,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || disabled || busy) return
+    if (pending || disabled || busy || (smart && changed)) return
     const form = new FormData(event.currentTarget)
     const startAt = form.get('start') + '+08:00'
     const endAt = form.get('end') + '+08:00'
@@ -109,7 +113,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
       return
     }
     const ai = smart || form.get('preference') === 'AI'
-    const intentText = smart ? intent.trim() : ai ? String(form.get('intent')).trim() : ''
+    const intentText = smart ? intent.text.trim() : ai ? String(form.get('intent')).trim() : ''
     if (ai && !intentText) {
       setInvalid('请简述你的排程偏好。')
       return
@@ -124,6 +128,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
       preference: ai ? null : String(form.get('preference')),
       assistantEnabled: ai,
       intentText,
+      ...(smart && { expectedTaskIds: intent.ids }),
     } })
   }
 
@@ -152,15 +157,25 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
           {smart ? (
             <div className="schedule-prompt">
               <label>希望怎样安排任务？
-                <textarea name="intent" rows={2} value={intent} onChange={e => setIntent(e.target.value)}
+                <textarea name="intent" rows={2} value={intent.text} readOnly={changed}
+                  onChange={e => setIntent({ text: e.target.value, ids: taskIds })}
                   required maxLength={2000} placeholder="例如，尽量下午做，整理记录和绘图之间留一天讨论，周五前完成。" />
               </label>
+              {changed && <div role="alert" className="alert alert-warn">
+                任务列表已更新，原编号可能指向其他任务。请核对后重新填写。
+                <button type="button" onClick={() => setIntent({ text: '', ids: taskIds })}>清空旧偏好</button>
+              </div>}
               {titles.size > 0 && <div className="row">
-                <small>点选任务插入编号</small>
-                {Array.from(titles.keys()).sort().map((id, i) =>
-                  <button key={id} type="button" onClick={() => setIntent(old => (old + ' T' + (i + 1) + ' ').trimStart().slice(0, 2000))}>
-                    <b>T{i + 1}</b>{titles.get(id)}
-                  </button>)}
+                <small>点选任务插入编号。重名、纯数字或短名称请用编号区分。</small>
+                {taskIds.map((id, i) => {
+                  const text = (intent.text + ' T' + (i + 1) + ' ').trimStart()
+                  return (
+                    <button key={id} type="button" disabled={changed || text.length > 2000}
+                      onClick={() => setIntent({ text, ids: taskIds })}>
+                      <b>T{i + 1}</b>{titles.get(id)}
+                    </button>
+                  )
+                })}
               </div>}
               <small>模型会收到你的描述、任务及成员编号、工时、依赖和候选时段。请勿填写隐私信息。超过 12 项可调整任务或 AI 不可用时，自动改用轻量排程。</small>
             </div>
@@ -174,7 +189,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
             </label>
             <Preference replan={!!revisionId} />
           </>}
-          <button className="primary">{active ? '排程中…' : smart ? '生成 AI 草案' : '生成新草案'}</button>
+          <button className="primary" disabled={smart && changed}>{active ? '排程中…' : smart ? '生成 AI 草案' : '生成新草案'}</button>
         </fieldset>
       </form>
       {invalid && <p className="alert alert-error" role="alert">{invalid}</p>}

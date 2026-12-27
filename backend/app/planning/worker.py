@@ -36,7 +36,8 @@ def compute(run):
     if algorithm == 'AI':
         result, model = generate(run, prepared[0])
         if result is not None:
-            gate('create_plan_proposal')
+            if result['kind'] == 'FEASIBLE':
+                gate('create_plan_proposal')
             return result, {'tools': tools, 'model': model, 'algorithm': 'AI'}
         algorithm = 'LIGHTWEIGHT'
         preference = 'KEEP_CURRENT' if request['operation'] == 'REPLAN' else 'EARLY_FINISH'

@@ -5,13 +5,13 @@ from datetime import timedelta
 import httpx
 import pytest
 
-from backend.app.contracts import Confirm
+from backend.app.contracts import Confirm, DomainError
 from backend.app.db import transaction
 from backend.app.planning import service
 from backend.app.planning.worker import compute
 from backend.app.plans import confirm
 from backend.app.scheduling.rules import instant
-from .test_planning import start
+from .test_planning import request, start
 
 SCOPE = ('yong', 'group-a', 'group-a-assignment')
 
@@ -37,7 +37,9 @@ def provider(monkeypatch):
 
 
 def run_ai(**overrides):
-    _, body = start(algorithm='AI', assistantEnabled=True, intentText='尽量安排在晚上', **overrides)
+    overrides.setdefault('expectedTaskIds', ['group-a-task'])
+    overrides.setdefault('intentText', '尽量安排在晚上')
+    _, body = start(algorithm='AI', assistantEnabled=True, **overrides)
     run = service.claim()
     candidate, diagnostics = compute(run)
     saved = service.finish(run, candidate, diagnostics=diagnostics)
@@ -69,14 +71,73 @@ def test_ai_first_plan_then_replan(database, provider):
         assert c.execute('SELECT count(*) n FROM planning_ai_call').fetchone()['n'] == len(calls) == 2
 
 
-def test_resolve_overlap_keeps_only_available_slot_for_second_task(database, provider):
+def add_task(task_id, title):
+    with transaction() as c:
+        c.execute("""INSERT INTO task(id,title,assignment_id,person_id,duration_seconds,deadline)
+                     SELECT %s,%s,assignment_id,person_id,duration_seconds,deadline
+                     FROM task WHERE id='group-a-task'""", (task_id, title))
+
+
+def test_ai_rejects_changed_numbering_before_queueing(database, provider):
+    calls, replies = provider
+    body = request(algorithm='AI', assistantEnabled=True, intentText='T1 先做，尽量排在第一小时',
+                   expectedTaskIds=['group-a-task'])
+    add_task('a-new', '新增任务')
+    # A different order with the right set of IDs is also a different mapping.
+    for ids in [body.expectedTaskIds, ['group-a-task', 'a-new'], None]:
+        with pytest.raises(DomainError) as exc:
+            service.create(*SCOPE, body.model_copy(update={'expectedTaskIds': ids}))
+        assert exc.value.code == 'TASK_LIST_CHANGED' and exc.value.status == 409
+    assert not calls and service.claim() is None
+    with transaction() as c:
+        assert c.execute('SELECT count(*) n FROM planning_ai_call').fetchone()['n'] == 0
+    # After reviewing the new numbering the user selects the original task as T2.
+    replies.append('{"picks":{"T1":[2],"T2":[1]}}')
+    draft, _ = run_ai(expectedTaskIds=['a-new', 'group-a-task'], intentText='T2 先做')
+    assert min(draft['blocks'], key=lambda b: instant(b['startAt']))['taskId'] == 'group-a-task'
+    assert len(calls) == 1
+
+
+def test_ai_replay_survives_task_changes(database, provider):
+    first, body = start(algorithm='AI', assistantEnabled=True, intentText='T1 优先',
+                        expectedTaskIds=['group-a-task'])
+    add_task('a-new', '新增任务')
+    assert service.create(*SCOPE, body)['runId'] == first['runId']
+
+
+def test_numeric_title_preserves_model_request(database, provider):
+    calls, replies = provider
+    add_task('group-a-task-2', '1')
+    replies.append('{"picks":{"T1":[1],"T2":[2]}}')
+    run_ai(expectedTaskIds=['group-a-task', 'group-a-task-2'], intentText='T1 安排在 19:00')
+    sent = json.loads(calls[0]['messages'][1]['content'])
+    assert sent['intent'] == 'T1 安排在 19:00'
+    assert 'group-a-task' not in str(sent)
+
+
+def test_duplicate_title_requires_input_without_charging_or_fallback(database, provider):
     calls, replies = provider
     with transaction() as c:
-        c.execute("""INSERT INTO task(id,assignment_id,person_id,duration_seconds,deadline)
-                     SELECT 'group-a-task-2',assignment_id,person_id,duration_seconds,deadline
-                     FROM task WHERE id='group-a-task'""")
+        c.execute("UPDATE task SET title='整理资料' WHERE id='group-a-task'")
+    add_task('group-a-task-2', '整理资料')
+    ids = ['group-a-task', 'group-a-task-2']
+    start(algorithm='AI', assistantEnabled=True, intentText='整理资料优先', expectedTaskIds=ids)
+    run = service.claim()
+    result, diag = compute(run)
+    saved = service.finish(run, result, diagnostics=diag)
+    assert saved['proposalId'] is None and saved['outcome']['kind'] == 'NEEDS_INPUT'
+    assert saved['outcome']['violations'] == [{'code': 'AMBIGUOUS_TASK_REFERENCE'}]
+    assert not calls and diag['model']['calls'] == 0 and 'create_plan_proposal' not in diag['tools']
+    replies.append('{"picks":{"T1":[2],"T2":[1]}}')
+    draft, _ = run_ai(expectedTaskIds=ids, intentText='T2 优先')
+    assert draft['aiResult'] == 'VALID_SCHEDULE' and len(calls) == 1
+
+
+def test_resolve_overlap_keeps_only_available_slot_for_second_task(database, provider):
+    calls, replies = provider
+    add_task('group-a-task-2', '第二项')
     replies.append('{"picks":{"T1":[1,3],"T2":[1]}}')
-    draft, diag = run_ai()
+    draft, diag = run_ai(expectedTaskIds=['group-a-task', 'group-a-task-2'])
     assert len(calls) == 1 and diag['model']['calls'] == 1
     assert diag['algorithm'] == 'AI' and diag['model']['repaired']
     assert draft['aiResult'] == 'VALID_SCHEDULE'

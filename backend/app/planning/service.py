@@ -23,6 +23,9 @@ def reap(c):
 def snapshot(c, assignment, request, now):
     aid, wid = assignment['id'], assignment['workspace_id']
     tasks = c.execute('SELECT * FROM task WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    # Compare under the assignment lock, after idempotent replay and before queueing.
+    if request.algorithm == 'AI' and request.expectedTaskIds != sorted(t['id'] for t in tasks):
+        raise DomainError('TASK_LIST_CHANGED')
     people = sorted({t['person_id'] for t in tasks})
     calendars = {}
     for pid in people:

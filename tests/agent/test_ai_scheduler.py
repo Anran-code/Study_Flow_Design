@@ -42,6 +42,36 @@ def test_catalog_and_selection(monkeypatch):
     assert not validate_candidate(b, result['candidateBlocks'])
 
 
+@pytest.mark.parametrize('title', ['1', 'T1', 'P1', '19', '00', '19:00', '周三', '晚上', '在 20：00', '明天七点'])
+def test_title_cannot_rewrite_identifiers_or_time(monkeypatch, title):
+    b = basis([task('X'), dict(task('Y', 'B'), title=title)])
+    text = 'P1 的 T1 周三晚上 19:00 开始，T2 在 20：00 开始，明天七点再检查'
+    _, _, sent = run_model(monkeypatch, b, {'T1': 1, 'T2': 2}, text)
+    assert sent[0]['intent'] == text
+
+
+def test_explicit_reference_and_longest_title_are_replaced_once(monkeypatch):
+    b = basis([dict(task('X'), title='整理'), dict(task('Y', 'B'), title='整理资料'),
+               dict(task('Z'), title='1')])
+    _, _, sent = run_model(monkeypatch, b, {'T1': 1, 'T2': 1, 'T3': 2}, '整理资料优先，接着做「1」，T1 在 11:00')
+    assert sent[0]['intent'] == 'T2优先，接着做T3，T1 在 11:00'
+
+
+def test_title_inside_prose_requires_explicit_reference(monkeypatch):
+    b = basis([dict(task('X'), title='整理'), dict(task('Y', 'B'), title='安排')])
+    text = 'T1 安排在 19:00，白天整理书桌，之后做「安排」'
+    _, _, sent = run_model(monkeypatch, b, {'T1': 1, 'T2': 2}, text)
+    assert sent[0]['intent'] == 'T1 安排在 19:00，白天整理书桌，之后做T2'
+
+
+def test_fixed_task_with_same_title_is_still_ambiguous(monkeypatch):
+    b = basis([dict(task('X'), title='整理资料'), dict(task('Y', 'B'), title='整理资料')])
+    b['oldBlocks'] = [dict(window(9, 10), taskId='X', personId='A')]
+    b['keepTaskIds'] = ['X']
+    result, _, sent = run_model(monkeypatch, b, {'T2': 2}, '「整理资料」稍晚')
+    assert not sent and result['kind'] == 'NEEDS_INPUT'
+
+
 @pytest.mark.parametrize('picks', [{}, {'T1': -1}, {'T1': 0}, {'T1': True}, {'T1': 99},
                                    {'T1': '1'}, {'T1': 1, 'T2': 2}, {'T1': {'startAt': at(10)}},
                                    {'T1': []}, {'T1': [1, 1]}, {'T1': [1, 2, 3, 4]},

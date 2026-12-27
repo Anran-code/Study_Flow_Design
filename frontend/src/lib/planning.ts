@@ -6,6 +6,7 @@ const labels: Record<string, string> = {
   NO_TASKS: '请先添加需要排程的任务',
   INVALID_MEMBER: '请为任务指定当前小组的成员',
   UNKNOWN_FIXED_TASK: '指定的固定任务已不存在',
+  AMBIGUOUS_TASK_REFERENCE: '偏好中有重名的任务或成员。请删除有歧义的名称，点选对应任务插入编号后再提交',
   MISSING_FIXED_BLOCK: '固定任务缺少原计划时段',
   DUPLICATE_TASK: '任务重复',
   INVALID_DURATION: '请检查任务的预计工时',

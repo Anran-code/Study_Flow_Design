@@ -23,6 +23,13 @@ def reap(c):
 def snapshot(c, assignment, request, now):
     aid, wid = assignment['id'], assignment['workspace_id']
     tasks = c.execute('SELECT * FROM task WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    # Compare under the assignment lock, after idempotent replay and before queueing.
+    # A rename can change the meaning of a quoted title without changing any IDs.
+    if request.algorithm == 'AI' and (
+        request.expectedInputVersion != assignment['input_version']
+        or request.expectedTaskIds != sorted(t['id'] for t in tasks)
+    ):
+        raise DomainError('TASK_LIST_CHANGED')
     people = sorted({t['person_id'] for t in tasks})
     calendars = {}
     for pid in people:
@@ -181,11 +188,14 @@ def proposal_view(c,p,assignment):
         confirm_by = min((instant(b['startAt']) for b in p['blocks'] if not b.get('fixed')), default=None)
         if confirm_by and confirm_by < datetime.now(timezone.utc):
             reasons.append('START_TIME_PASSED')
-    r = c.execute('SELECT id,outcome FROM planning_run WHERE proposal_id=%s',(p['id'],)).fetchone()
+    r = c.execute("""SELECT id, outcome, request->>'algorithm' AS requested,
+                     diagnostics->'model'->>'reasonCode' AS reason
+                     FROM planning_run WHERE proposal_id=%s""",(p['id'],)).fetchone()
     return {'proposalId':p['id'],'basisToken':p['basis_token'],'basePlanRevisionId':p['base_revision_id'],
             'status':'STALE' if reasons else p['status'], 'staleReasons':reasons, 'blocks':p['blocks'],
             'confirmBy':confirm_by.isoformat() if confirm_by else None,
             'planningBoundary':p['boundary'],'runId':r['id'] if r else None,
+            'aiResult': r['reason'] if r and r['requested'] == 'AI' else None,
             'diff':r['outcome'].get('diff') if r else None,'currentPlanRevisionId':assignment['current_revision_id']}
 
 

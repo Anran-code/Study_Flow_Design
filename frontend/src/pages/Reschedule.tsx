@@ -82,17 +82,18 @@ interface Props {
   boundary?: Interval
   deadline: string
   titles: Map<string, string>
+  inputVersion: number | undefined
   disabled: boolean
   onReady: (id: string) => void
 }
 
-export function Reschedule({ url, revisionId, boundary, deadline, titles, disabled, onReady }: Props) {
+export function Reschedule({ url, revisionId, boundary, deadline, titles, inputVersion, disabled, onReady }: Props) {
   const { busy, pending, run, error, send, dismiss } = usePlanningRun(url, onReady)
   const [smart, setSmart] = useState(false)
   const taskIds = Array.from(titles.keys()).sort()
-  const [intent, setIntent] = useState({ text: '', ids: taskIds })
+  const [intent, setIntent] = useState({ text: '', ids: taskIds, version: inputVersion })
   // An automatic refresh must not silently rebind numbers already in the text.
-  const changed = !!intent.text.trim() && (intent.ids.length !== taskIds.length ||
+  const changed = !!intent.text.trim() && (intent.version !== inputVersion || intent.ids.length !== taskIds.length ||
     intent.ids.some((id, index) => id !== taskIds[index]))
   const [invalid, setInvalid] = useState('')
   const waiting = !!pending && !busy && (!!error || 'body' in pending)
@@ -128,7 +129,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
       preference: ai ? null : String(form.get('preference')),
       assistantEnabled: ai,
       intentText,
-      ...(smart && { expectedTaskIds: intent.ids }),
+      ...(smart && { expectedTaskIds: intent.ids, expectedInputVersion: intent.version }),
     } })
   }
 
@@ -158,12 +159,12 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
             <div className="schedule-prompt">
               <label>希望怎样安排任务？
                 <textarea name="intent" rows={2} value={intent.text} readOnly={changed}
-                  onChange={e => setIntent({ text: e.target.value, ids: taskIds })}
+                  onChange={e => setIntent({ text: e.target.value, ids: taskIds, version: inputVersion })}
                   required maxLength={2000} placeholder="例如，尽量下午做，整理记录和绘图之间留一天讨论，周五前完成。" />
               </label>
               {changed && <div role="alert" className="alert alert-warn">
-                任务列表已更新，原编号可能指向其他任务。请核对后重新填写。
-                <button type="button" onClick={() => setIntent({ text: '', ids: taskIds })}>清空旧偏好</button>
+                作业要求或任务已更新，原名称或编号可能已变化。请核对后重新填写。
+                <button type="button" onClick={() => setIntent({ text: '', ids: taskIds, version: inputVersion })}>清空旧偏好</button>
               </div>}
               {titles.size > 0 && <div className="row">
                 <small>点选任务插入编号。重名、纯数字或短名称请用编号区分。</small>
@@ -171,7 +172,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, disabl
                   const text = (intent.text + ' T' + (i + 1) + ' ').trimStart()
                   return (
                     <button key={id} type="button" disabled={changed || text.length > 2000}
-                      onClick={() => setIntent({ text, ids: taskIds })}>
+                      onClick={() => setIntent({ text, ids: taskIds, version: inputVersion })}>
                       <b>T{i + 1}</b>{titles.get(id)}
                     </button>
                   )

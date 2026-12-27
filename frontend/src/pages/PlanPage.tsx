@@ -98,6 +98,7 @@ export function PlanPage({
   const [chosen, setChosen] = useState(canConfirm ? '' : 'current')
   const [plans, setPlans] = useState<PlansResponse | null>(null)
   const [proposals, setProposals] = useState<ProposalView[]>([])
+  const [inputVersion, setInputVersion] = useState<number>()
   const [titles, setTitles] = useState(new Map<string, string>())
   const [deadline, setDeadline] = useState<string>('')
   const [loading, setLoading] = useState(true)
@@ -123,7 +124,7 @@ export function PlanPage({
       const [result, drafts, tasks] = await Promise.all([
         api.get<PlansResponse>(plansApi.list(workspaceId, assignmentId), { signal }),
         api.get<{ proposals: ProposalView[] }>(plansApi.proposals(workspaceId, assignmentId), { signal }),
-        api.get<{ tasks: Task[] }>(collaborationApi.tasks(workspaceId, assignmentId), { signal }),
+        api.get<{ tasks: Task[]; inputVersion: number }>(collaborationApi.tasks(workspaceId, assignmentId), { signal }),
       ])
       const current = result.currentRevisionId
         ? await api.get<PlanDetail>(plansApi.detail(workspaceId, assignmentId, result.currentRevisionId), { signal })
@@ -134,6 +135,7 @@ export function PlanPage({
       setProposals(drafts.proposals)
       const lastDeadline = Math.max(...tasks.tasks.map((t) => Date.parse(t.deadline)))
       setDeadline(assignmentDeadline ?? (Number.isFinite(lastDeadline) ? new Date(lastDeadline).toISOString() : ''))
+      setInputVersion(tasks.inputVersion)
       setTitles(new Map(tasks.tasks.map((t, i) => [t.id, t.title || '未命名任务 ' + (i + 1)])))
       const open = new Set(tasks.tasks.filter(t => t.state !== 'DONE').map(t => t.id))
       const upcoming = current?.blocks.filter(b => b.person_id === me?.personId && open.has(b.task_id)
@@ -219,6 +221,7 @@ export function PlanPage({
       boundary={previous?.planningBoundary}
       deadline={deadline}
       titles={titles}
+      inputVersion={inputVersion}
       disabled={busy || loading || loadFailed || !!failure?.retry}
       onReady={showResult}
     />

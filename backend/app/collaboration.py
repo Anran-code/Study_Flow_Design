@@ -222,7 +222,8 @@ def delete_requirement(c, actor, wid, aid, rid):
 # ---------------------------------------------------------------------- task --
 
 def list_tasks(c, actor, wid, aid):
-    scope(c, actor, wid, aid)
+    # Read the version first so concurrent edits can only make this snapshot stale.
+    assignment = scope(c, actor, wid, aid)
     # Newest first: a long list is easier to scan when recent edits are on top.
     rows = c.execute(
         'SELECT * FROM task WHERE assignment_id=%s ORDER BY created_at DESC, id', (aid,)
@@ -231,7 +232,8 @@ def list_tasks(c, actor, wid, aid):
     by_task = {}
     for link in links:
         by_task.setdefault(link['task_id'], []).append(link['requirement_id'])
-    return {'tasks': [_task(r, by_task.get(r['id'], [])) for r in rows]}
+    return {'tasks': [_task(r, by_task.get(r['id'], [])) for r in rows],
+            'inputVersion': assignment['input_version']}
 
 
 def _task(r, requirement_ids):

@@ -83,15 +83,18 @@ def resolve_intent(intent, tasks, aliases, people):
         name = match[match.lastgroup]
         if name not in refs:
             continue
-        if len(refs[name]) != 1:
-            return None
         if match.lastgroup == 'name' and name not in people:
             # Bare Chinese titles need a boundary or a task cue, not just a substring.
             before, after = intent[:match.start()], intent[match.end():]
             left = not before[-1:].isalnum() or before.endswith(('的', '把', '做', '完成', '安排', '先', '再'))
-            right = not after[:1].isalnum() or after.startswith(('优先', '先做', '安排', '排在', '稍', '尽量', '放在'))
+            right = not after[:1].isalnum() or after.startswith((
+                '优先', '先做', '安排', '排在', '稍', '尽量', '放在', '放上午', '放下午', '放晚上',
+            ))
             if not (left and right):
                 continue
+        # A repeated name is only ambiguous when the user actually refers to it.
+        if len(refs[name]) != 1:
+            return None
         parts.extend((intent[pos:match.start()], next(iter(refs[name]))))
         pos = match.end()
     return ''.join(parts) + intent[pos:]

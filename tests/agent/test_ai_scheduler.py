@@ -64,6 +64,16 @@ def test_title_inside_prose_requires_explicit_reference(monkeypatch):
     assert sent[0]['intent'] == 'T1 安排在 19:00，白天整理书桌，之后做T2'
 
 
+def test_duplicate_title_in_ordinary_prose_does_not_block_explicit_id(monkeypatch):
+    b = basis([dict(task('X'), title='报告'), dict(task('Y', 'B'), title='报告')])
+    text = 'T1 优先，周三要听学术报告，所以留空'
+    result, _, sent = run_model(monkeypatch, b, {'T1': 1, 'T2': 2}, text)
+    assert result['kind'] == 'FEASIBLE' and sent[0]['intent'] == text
+    for ref in ('报告优先', '报告放下午', '「报告」排在下午'):
+        result, _, sent = run_model(monkeypatch, b, {}, ref)
+        assert not sent and result['kind'] == 'NEEDS_INPUT'
+
+
 def test_fixed_task_with_same_title_is_still_ambiguous(monkeypatch):
     b = basis([dict(task('X'), title='整理资料'), dict(task('Y', 'B'), title='整理资料')])
     b['oldBlocks'] = [dict(window(9, 10), taskId='X', personId='A')]

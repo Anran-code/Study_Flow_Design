@@ -5,6 +5,8 @@ from datetime import timedelta
 import httpx
 import pytest
 
+from backend.app.collaboration import list_tasks, update_task
+from backend.app.collaboration_contracts import TaskUpdate
 from backend.app.contracts import Confirm, DomainError
 from backend.app.db import transaction
 from backend.app.planning import service
@@ -36,7 +38,13 @@ def provider(monkeypatch):
     return calls, replies
 
 
+def current_version():
+    with transaction() as c:
+        return list_tasks(c, *SCOPE)['inputVersion']
+
+
 def run_ai(**overrides):
+    overrides.setdefault('expectedInputVersion', current_version())
     overrides.setdefault('expectedTaskIds', ['group-a-task'])
     overrides.setdefault('intentText', '尽量安排在晚上')
     _, body = start(algorithm='AI', assistantEnabled=True, **overrides)
@@ -81,12 +89,13 @@ def add_task(task_id, title):
 def test_ai_rejects_changed_numbering_before_queueing(database, provider):
     calls, replies = provider
     body = request(algorithm='AI', assistantEnabled=True, intentText='T1 先做，尽量排在第一小时',
-                   expectedTaskIds=['group-a-task'])
+                   expectedInputVersion=current_version(), expectedTaskIds=['group-a-task'])
     add_task('a-new', '新增任务')
     # A different order with the right set of IDs is also a different mapping.
+    latest = current_version()
     for ids in [body.expectedTaskIds, ['group-a-task', 'a-new'], None]:
         with pytest.raises(DomainError) as exc:
-            service.create(*SCOPE, body.model_copy(update={'expectedTaskIds': ids}))
+            service.create(*SCOPE, body.model_copy(update={'expectedTaskIds': ids, 'expectedInputVersion': latest}))
         assert exc.value.code == 'TASK_LIST_CHANGED' and exc.value.status == 409
     assert not calls and service.claim() is None
     with transaction() as c:
@@ -98,9 +107,32 @@ def test_ai_rejects_changed_numbering_before_queueing(database, provider):
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize('reuse_name', [False, True])
+def test_ai_rejects_stale_title_before_queueing(database, provider, reuse_name):
+    calls, replies = provider
+    ids = ['group-a-task', 'group-a-task-2']
+    add_task(ids[1], '绘制图表')
+    with transaction() as c:
+        update_task(c, *SCOPE, ids[0], TaskUpdate(title='整理资料'))
+    body = request(algorithm='AI', assistantEnabled=True, intentText='「整理资料」优先',
+                   expectedTaskIds=ids, expectedInputVersion=current_version())
+    with transaction() as c:
+        update_task(c, *SCOPE, ids[0], TaskUpdate(title='检查资料'))
+        if reuse_name:
+            update_task(c, *SCOPE, ids[1], TaskUpdate(title='整理资料'))
+    for version in (body.expectedInputVersion, None):
+        with pytest.raises(DomainError) as exc:
+            service.create(*SCOPE, body.model_copy(update={'expectedInputVersion': version}))
+        assert exc.value.code == 'TASK_LIST_CHANGED' and exc.value.status == 409
+    assert not calls and service.claim() is None
+    replies.append('{"picks":{"T1":1,"T2":2}}')
+    run_ai(expectedTaskIds=ids, intentText='「检查资料」优先')
+    assert json.loads(calls[0]['messages'][1]['content'])['intent'] == 'T1优先'
+
+
 def test_ai_replay_survives_task_changes(database, provider):
     first, body = start(algorithm='AI', assistantEnabled=True, intentText='T1 优先',
-                        expectedTaskIds=['group-a-task'])
+                       expectedInputVersion=current_version(), expectedTaskIds=['group-a-task'])
     add_task('a-new', '新增任务')
     assert service.create(*SCOPE, body)['runId'] == first['runId']
 
@@ -121,7 +153,8 @@ def test_duplicate_title_requires_input_without_charging_or_fallback(database, p
         c.execute("UPDATE task SET title='整理资料' WHERE id='group-a-task'")
     add_task('group-a-task-2', '整理资料')
     ids = ['group-a-task', 'group-a-task-2']
-    start(algorithm='AI', assistantEnabled=True, intentText='整理资料优先', expectedTaskIds=ids)
+    start(algorithm='AI', assistantEnabled=True, intentText='整理资料优先',
+          expectedTaskIds=ids, expectedInputVersion=current_version())
     run = service.claim()
     result, diag = compute(run)
     saved = service.finish(run, result, diagnostics=diag)

@@ -40,29 +40,36 @@ def bounded_call(transport, config, intent, timeout):
     return value
 
 
+def _lock_budget(c, day):
+    # Same UTC-day lock for both admission and settlement, including the first call of a day.
+    c.execute('SELECT pg_advisory_xact_lock(2454326, %s::integer)', (day.toordinal(),))
+
+
 def reserve(run_id, amount, daily_limit, currency):
     day = datetime.now(timezone.utc).date()
     with transaction() as c:
-        c.execute('INSERT INTO planning_ai_daily(day,currency) VALUES(%s,%s) ON CONFLICT DO NOTHING',(day,currency))
-        daily = c.execute('SELECT * FROM planning_ai_daily WHERE day=%s FOR UPDATE',(day,)).fetchone()
-        if daily['currency'] != currency or daily['charged'] + amount > daily_limit:
+        _lock_budget(c, day)
+        daily = c.execute('SELECT currency,charged FROM planning_ai_daily WHERE day=%s', (day,)).fetchone()
+        if (daily and daily['currency'] != currency) or (daily['charged'] if daily else 0) + amount > daily_limit:
             return False
-        # A repeated run cannot make another provider request, even after a timeout.
-        if not c.execute("INSERT INTO planning_ai_call(run_id,day,reserved,status) VALUES(%s,%s,%s,'RESERVED') ON CONFLICT DO NOTHING RETURNING run_id",(run_id,day,amount)).fetchone():
-            return False
-        c.execute('UPDATE planning_ai_daily SET charged=charged+%s WHERE day=%s',(amount,day))
-        return True
+        # A run authorizes at most one provider call, even if its result is unknown.
+        return bool(c.execute("""
+            UPDATE plan SET ai_day=%s,currency=%s,reserved=%s,ai_status='RESERVED',
+                            ai_created_at=clock_timestamp()
+            WHERE run_id=%s AND ai_day IS NULL RETURNING run_id
+        """, (day, currency, amount, run_id)).fetchone())
 
 
 def settle(run_id, actual=None, usage=None, provider_id=None):
     with transaction() as c:
-        row = c.execute('SELECT * FROM planning_ai_call WHERE run_id=%s FOR UPDATE',(run_id,)).fetchone()
-        if not row or row['status'] == 'SETTLED':
-            return
-        if actual is not None:
-            c.execute('UPDATE planning_ai_daily SET charged=charged+%s WHERE day=%s',(actual-row['reserved'],row['day']))
-        c.execute('UPDATE planning_ai_call SET actual=%s,status=%s,usage=%s,provider_request_id=%s WHERE run_id=%s',
-                  (actual,'SETTLED' if actual is not None else 'UNKNOWN',Jsonb(usage) if usage else None,provider_id,run_id))
+        row = c.execute('SELECT day FROM planning_ai_call WHERE run_id=%s', (run_id,)).fetchone()
+        if row:
+            _lock_budget(c, row['day'])
+            c.execute("""
+                UPDATE plan SET actual=%s,ai_status=%s,usage=%s,provider_request_id=%s
+                WHERE run_id=%s AND ai_status<>'SETTLED'
+            """, (actual, 'SETTLED' if actual is not None else 'UNKNOWN',
+                  Jsonb(usage) if usage else None, provider_id, run_id))
 
 
 def provider_config():

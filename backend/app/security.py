@@ -22,7 +22,10 @@ def scope(c,actor,wid,aid=None,manager=False,lock=False,lifecycle=False):
     if not w or not m:raise DomainError('NOT_FOUND',404)
     if manager and m['role'] not in ('OWNER','LEADER'):raise DomainError('FORBIDDEN',403)
     if aid:
-        a=c.execute('SELECT * FROM assignment WHERE id=%s AND workspace_id=%s'+(' FOR UPDATE' if lock else ''),(aid,wid)).fetchone()
+        query = """SELECT id,workspace_id,title,description,deadline,lifecycle,completed_by,
+                          completed_at,input_version,current_revision_id,created_at
+                   FROM assignment WHERE id=%s AND workspace_id=%s"""
+        a = c.execute(query + (' FOR UPDATE' if lock else ''), (aid, wid)).fetchone()
         if not a:raise DomainError('NOT_FOUND',404)
         if lock and not lifecycle and a['lifecycle'] != 'ACTIVE':
             raise DomainError('ASSIGNMENT_READ_ONLY',409)

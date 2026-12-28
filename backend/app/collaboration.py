@@ -82,7 +82,8 @@ def _require_task_authority(c, actor, wid, task_row, action='modify'):
 def list_assignments(c, actor, wid):
     scope(c, actor, wid)
     rows = c.execute(
-        'SELECT * FROM assignment WHERE workspace_id=%s ORDER BY created_at, id', (wid,)
+        'SELECT id,workspace_id,title,description,deadline,lifecycle,completed_by,completed_at,'
+        'input_version,current_revision_id FROM assignment WHERE workspace_id=%s ORDER BY created_at,id', (wid,)
     ).fetchall()
     return {'assignments': [_assignment(r) for r in rows]}
 
@@ -130,12 +131,11 @@ def update_assignment(c, actor, wid, aid, body):
 # --------------------------------------------------------------- requirements --
 
 def list_requirements(c, actor, wid, aid):
-    scope(c, actor, wid, aid)
+    assignment = scope(c, actor, wid, aid)
     rows = c.execute(
         'SELECT * FROM requirement WHERE assignment_id=%s ORDER BY created_at, id', (aid,)
     ).fetchall()
-    return {'requirements': [_requirement(r) for r in rows], 'inputVersion': _assignment(
-        c.execute('SELECT * FROM assignment WHERE id=%s', (aid,)).fetchone())['inputVersion']}
+    return {'requirements': [_requirement(r) for r in rows], 'inputVersion': assignment['input_version']}
 
 
 def _requirement(r):
@@ -164,7 +164,7 @@ def create_requirement(c, actor, wid, aid, body, rid):
     )
     # An unconfirmed requirement blocks planning, including drafts already in flight.
     _bump_input_version(c, aid)
-    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s', (rid,)).fetchone())
+    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s AND assignment_id=%s', (rid,aid)).fetchone())
 
 
 def update_requirement(c, actor, wid, aid, rid, body):
@@ -176,11 +176,11 @@ def update_requirement(c, actor, wid, aid, rid, body):
         # Editing a confirmed requirement invalidates the basis other people rely on.
         raise DomainError('REQUIREMENT_CONFIRMED', 409, {'hint': 'Create a new requirement version or unconfirm first'})
     c.execute(
-        'UPDATE requirement SET text=COALESCE(%s,text), origin=COALESCE(%s,origin) WHERE id=%s',
-        (body.text.strip() if body.text else None, body.origin, rid),
+        'UPDATE requirement SET text=COALESCE(%s,text), origin=COALESCE(%s,origin) WHERE id=%s AND assignment_id=%s',
+        (body.text.strip() if body.text else None, body.origin, rid, aid),
     )
     _bump_input_version(c, aid)
-    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s', (rid,)).fetchone())
+    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s AND assignment_id=%s', (rid,aid)).fetchone())
 
 
 def confirm_requirement(c, actor, wid, aid, rid, confirmed):
@@ -191,16 +191,16 @@ def confirm_requirement(c, actor, wid, aid, rid, confirmed):
         raise DomainError('NOT_FOUND', 404)
     if confirmed:
         c.execute(
-            'UPDATE requirement SET confirmed=true, confirmed_by=%s, confirmed_at=now() WHERE id=%s',
-            (actor, rid),
+            'UPDATE requirement SET confirmed=true, confirmed_by=%s, confirmed_at=now() WHERE id=%s AND assignment_id=%s',
+            (actor, rid, aid),
         )
     else:
         c.execute(
-            'UPDATE requirement SET confirmed=false, confirmed_by=NULL, confirmed_at=NULL WHERE id=%s', (rid,)
+            'UPDATE requirement SET confirmed=false, confirmed_by=NULL, confirmed_at=NULL WHERE id=%s AND assignment_id=%s', (rid,aid)
         )
     # Confirming changes which requirements are formal planning input.
     _bump_input_version(c, aid)
-    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s', (rid,)).fetchone())
+    return _requirement(c.execute('SELECT * FROM requirement WHERE id=%s AND assignment_id=%s', (rid,aid)).fetchone())
 
 
 def delete_requirement(c, actor, wid, aid, rid):
@@ -208,9 +208,9 @@ def delete_requirement(c, actor, wid, aid, rid):
     _require_manager(c, actor, wid)
     if c.execute('SELECT 1 FROM requirement WHERE id=%s AND assignment_id=%s AND confirmed',(rid,aid)).fetchone():
         raise DomainError('REQUIREMENT_CONFIRMED',409)
-    if c.execute('SELECT 1 FROM task_requirement WHERE requirement_id=%s', (rid,)).fetchone():
+    if c.execute('SELECT 1 FROM task_requirement WHERE requirement_id=%s AND assignment_id=%s', (rid,aid)).fetchone():
         raise DomainError('REQUIREMENT_IN_USE', 409)
-    if c.execute('SELECT 1 FROM evidence_requirement WHERE requirement_id=%s',(rid,)).fetchone():
+    if c.execute('SELECT 1 FROM evidence_requirement WHERE requirement_id=%s AND assignment_id=%s',(rid,aid)).fetchone():
         raise DomainError('REQUIREMENT_IN_USE',409)
     deleted = c.execute('DELETE FROM requirement WHERE id=%s AND assignment_id=%s', (rid, aid)).rowcount
     if not deleted:
@@ -228,11 +228,7 @@ def list_tasks(c, actor, wid, aid):
     rows = c.execute(
         'SELECT * FROM task WHERE assignment_id=%s ORDER BY created_at DESC, id', (aid,)
     ).fetchall()
-    links = c.execute('SELECT task_id, requirement_id FROM task_requirement WHERE assignment_id=%s', (aid,)).fetchall()
-    by_task = {}
-    for link in links:
-        by_task.setdefault(link['task_id'], []).append(link['requirement_id'])
-    return {'tasks': [_task(r, by_task.get(r['id'], [])) for r in rows],
+    return {'tasks': [_task(r, r['requirement_ids']) for r in rows],
             'inputVersion': assignment['input_version']}
 
 
@@ -303,12 +299,11 @@ def create_task(c, actor, wid, aid, body, tid):
             raise DomainError('NOT_FOUND', 404, {'requirement': rid})
     _validate_dependency_graph(c, aid, tid, body.predecessors)
     c.execute(
-        'INSERT INTO task(id,assignment_id,person_id,duration_seconds,deadline,title,predecessors) '
-        'VALUES(%s,%s,%s,%s,%s,%s,%s)',
-        (tid, aid, body.personId, body.durationSeconds, body.deadline, body.title.strip(), Jsonb(body.predecessors)),
+        'INSERT INTO task(id,assignment_id,person_id,duration_seconds,deadline,title,predecessors,requirement_ids) '
+        'VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
+        (tid, aid, body.personId, body.durationSeconds, body.deadline, body.title.strip(),
+         Jsonb(body.predecessors), body.requirementIds),
     )
-    for rid in body.requirementIds:
-        c.execute('INSERT INTO task_requirement VALUES(%s,%s,%s)', (tid, rid, aid))
     _bump_input_version(c, aid)
     return _load_task(c, aid, tid)
 
@@ -347,20 +342,18 @@ def update_task(c, actor, wid, aid, tid, body):
     c.execute(
         'UPDATE task SET title=COALESCE(%s,title), person_id=COALESCE(%s,person_id), '
         'duration_seconds=COALESCE(%s,duration_seconds), deadline=COALESCE(%s,deadline), '
-        'predecessors=COALESCE(%s,predecessors), updated_at=now() WHERE id=%s',
+        'predecessors=COALESCE(%s,predecessors), requirement_ids=COALESCE(%s,requirement_ids), '
+        'updated_at=now() WHERE id=%s',
         (
             body.title.strip() if body.title else None,
             body.personId,
             body.durationSeconds,
             body.deadline,
             Jsonb(predecessors) if body.predecessors is not None else None,
+            body.requirementIds,
             tid,
         ),
     )
-    if body.requirementIds is not None:
-        c.execute('DELETE FROM task_requirement WHERE task_id=%s', (tid,))
-        for rid in body.requirementIds:
-            c.execute('INSERT INTO task_requirement VALUES(%s,%s,%s)', (tid, rid, aid))
     if planning_changed or body.requirementIds is not None or body.title is not None:
         _bump_input_version(c, aid)
     return _load_task(c, aid, tid)
@@ -370,8 +363,7 @@ def _load_task(c, aid, tid):
     r = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
     if not r:
         raise DomainError('NOT_FOUND', 404)
-    reqs = [x['requirement_id'] for x in c.execute('SELECT requirement_id FROM task_requirement WHERE task_id=%s', (tid,)).fetchall()]
-    return _task(r, reqs)
+    return _task(r, r['requirement_ids'])
 
 
 def delete_task(c, actor, wid, aid, tid):
@@ -475,24 +467,16 @@ def set_task_blocked(c, actor, wid, aid, tid, body):
 # ------------------------------------------------------------------ evidence --
 
 EVIDENCE_METADATA = """
-    SELECT e.*, f.filename, octet_length(f.content) AS file_size
-    FROM evidence e LEFT JOIN evidence_file f ON f.evidence_id=e.id
+    SELECT e.id,e.assignment_id,e.url,e.kind,e.label,e.filename,octet_length(e.content) AS file_size,
+           e.task_ids,e.requirement_ids,e.verified_at,e.verified_by,e.created_at
+    FROM evidence e
 """
 
 
 def list_evidence(c, actor, wid, aid):
     scope(c, actor, wid, aid)
     rows = c.execute(EVIDENCE_METADATA + ' WHERE e.assignment_id=%s ORDER BY e.created_at, e.id', (aid,)).fetchall()
-    tasks = c.execute('SELECT evidence_id, task_id FROM evidence_task WHERE assignment_id=%s', (aid,)).fetchall()
-    reqs = c.execute(
-        'SELECT evidence_id, requirement_id FROM evidence_requirement WHERE assignment_id=%s', (aid,)
-    ).fetchall()
-    tmap, rmap = {}, {}
-    for t in tasks:
-        tmap.setdefault(t['evidence_id'], []).append(t['task_id'])
-    for r in reqs:
-        rmap.setdefault(r['evidence_id'], []).append(r['requirement_id'])
-    return {'evidence': [_evidence(r, tmap.get(r['id'], []), rmap.get(r['id'], [])) for r in rows]}
+    return {'evidence': [_evidence(r, r['task_ids'], r['requirement_ids']) for r in rows]}
 
 
 def _evidence(r, task_ids, requirement_ids):
@@ -521,13 +505,10 @@ def create_evidence(c, actor, wid, aid, body, eid):
         if not c.execute('SELECT 1 FROM requirement WHERE assignment_id=%s AND id=%s', (aid, rid)).fetchone():
             raise DomainError('NOT_FOUND', 404, {'requirement': rid})
     c.execute(
-        'INSERT INTO evidence(id,assignment_id,url,kind,label,created_by) VALUES(%s,%s,%s,%s,%s,%s)',
-        (eid, aid, body.url.strip(), body.kind, body.label, actor),
+        'INSERT INTO evidence(id,assignment_id,url,kind,label,created_by,task_ids,requirement_ids) '
+        'VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
+        (eid, aid, body.url.strip(), body.kind, body.label, actor, body.taskIds, body.requirementIds),
     )
-    for tid in body.taskIds:
-        c.execute('INSERT INTO evidence_task VALUES(%s,%s,%s)', (eid, tid, aid))
-    for rid in body.requirementIds:
-        c.execute('INSERT INTO evidence_requirement VALUES(%s,%s,%s)', (eid, rid, aid))
     return _load_evidence(c, aid, eid)
 
 
@@ -535,9 +516,7 @@ def _load_evidence(c, aid, eid):
     r = c.execute(EVIDENCE_METADATA + ' WHERE e.id=%s AND e.assignment_id=%s', (eid, aid)).fetchone()
     if not r:
         raise DomainError('NOT_FOUND', 404)
-    tasks = [x['task_id'] for x in c.execute('SELECT task_id FROM evidence_task WHERE evidence_id=%s', (eid,)).fetchall()]
-    reqs = [x['requirement_id'] for x in c.execute('SELECT requirement_id FROM evidence_requirement WHERE evidence_id=%s', (eid,)).fetchall()]
-    return _evidence(r, tasks, reqs)
+    return _evidence(r, r['task_ids'], r['requirement_ids'])
 
 
 def verify_evidence(c, actor, wid, aid, eid, verified):
@@ -633,6 +612,5 @@ def replace_evidence(c,actor,wid,aid,eid,body):
     if not body.url.lower().startswith(('http://','https://')):
         raise DomainError('INVALID_REQUEST',422)
     _record_replacement(c,actor,aid,eid,'替换成果')
-    c.execute('DELETE FROM evidence_file WHERE evidence_id=%s', (eid,))
-    c.execute("UPDATE evidence SET kind='LINK',url=%s,label=%s WHERE id=%s",(body.url,body.label,eid))
+    c.execute("UPDATE evidence SET kind='LINK',url=%s,label=%s,filename=NULL,content=NULL WHERE id=%s",(body.url,body.label,eid))
     return _load_evidence(c,aid,eid)

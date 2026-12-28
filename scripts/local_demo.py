@@ -24,10 +24,7 @@ SITE = 'http://127.0.0.1:5174'
 API = 'http://127.0.0.1:8001'
 HIDDEN = subprocess.CREATE_NO_WINDOW
 TABLES = set("""
-    person session account_recovery calendar workspace membership workspace_invitation
-    assignment requirement task task_requirement work_event evidence evidence_requirement
-    evidence_task evidence_file planning_run planning_ai_call planning_ai_daily
-    proposal confirmation revision plan_slot reservation outbox notification
+    person session workspace workspace_member assignment task evidence plan plan_slot
 """.split())
 
 
@@ -89,7 +86,7 @@ def backup(pg, url):
     subprocess.run([pg / 'pg_dump.exe', '-h', cfg['host'], '-p', cfg['port'], '-U', 'studyflow',
                     '-w', '-Fc', '--exclude-table-data=public.session', '-f', path, 'studyflow'],
                    env=env, check=True)
-    # Decode the whole archive before permitting TRUNCATE.
+    # Verify the archive before upgrading or clearing a local database.
     subprocess.run([pg / 'pg_restore.exe', '-f', os.devnull, path], check=True)
     print('备份已校验  ', path, flush=True)
 
@@ -102,7 +99,7 @@ def clear(pg, url, preview):
             raise RuntimeError('数据表与当前版本不一致。请检查项目版本并先运行启动脚本。')
         counts = db.execute("""SELECT (SELECT count(*) FROM person), (SELECT count(*) FROM workspace),
                              (SELECT count(*) FROM assignment), (SELECT count(*) FROM task),
-                             (SELECT count(*) FROM evidence_file)""").fetchone()
+                             (SELECT count(*) FROM evidence WHERE content IS NOT NULL)""").fetchone()
         print('账号 %d　小组 %d　作业 %d　任务 %d　附件 %d' % counts)
         if preview:
             print('只读预览，未执行清空。')
@@ -199,6 +196,11 @@ def main():
         pg = pg_bin()
         url = database(pg, args.action == 'start')
         if args.action == 'start':
+            with psycopg.connect(url, connect_timeout=5) as db:
+                legacy = db.execute("SELECT to_regclass('public.person') IS NOT NULL AND "
+                                    "to_regclass('public.plan') IS NULL").fetchone()[0]
+            if legacy:
+                backup(pg, url)
             start(url, args.check)
         else:
             clear(pg, url, args.check)

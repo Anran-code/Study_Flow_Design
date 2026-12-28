@@ -117,7 +117,8 @@ def dashboard(c, user):
     ).fetchall()
     assignments = {}
     for a in c.execute(
-        """SELECT a.*,r.number,
+        """SELECT a.id,a.workspace_id,a.title,a.description,a.deadline,a.lifecycle,a.completed_by,
+                  a.completed_at,a.input_version,a.current_revision_id,r.number,
                   (SELECT count(*) FROM requirement WHERE assignment_id=a.id) AS total,
                   (SELECT count(*) FROM (
                      SELECT er.requirement_id FROM evidence_requirement er JOIN evidence e ON e.id=er.evidence_id

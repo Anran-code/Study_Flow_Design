@@ -29,9 +29,7 @@ class Transition(DTO):
 
 def rotate(c, pid):
     code = secrets.token_urlsafe(24)
-    c.execute("""INSERT INTO account_recovery VALUES(%s,%s)
-                 ON CONFLICT(person_id) DO UPDATE SET code_hash=excluded.code_hash""",
-              (pid, token_hash(code)))
+    c.execute('UPDATE person SET recovery_hash=%s WHERE id=%s', (token_hash(code), pid))
     return {'code': code}
 
 
@@ -60,8 +58,8 @@ def router(actor):
     def recover(body: Recover, request: Request):
         same_origin(request)
         with transaction() as c:
-            row = c.execute("""SELECT id FROM person JOIN account_recovery ON person_id=id
-                               WHERE login=%s AND code_hash=%s FOR UPDATE""",
+            row = c.execute("""SELECT id FROM person
+                               WHERE login=%s AND recovery_hash=%s FOR UPDATE""",
                             (body.login,token_hash(body.code))).fetchone()
             if not row:
                 raise DomainError('INVALID_RECOVERY',403)
@@ -109,7 +107,7 @@ def router(actor):
                     raise DomainError('DELIVERY_INCOMPLETE',409)
                 c.execute('UPDATE assignment SET completed_at=now(),completed_by=%s WHERE id=%s',(user,aid))
                 c.execute('DELETE FROM workspace_invitation WHERE assignment_id=%s',(aid,))
-                c.execute('DELETE FROM reservation WHERE assignment_id=%s',(aid,))
+                c.execute('UPDATE plan_slot SET active=false WHERE assignment_id=%s AND active',(aid,))
             if target=='ACTIVE':
                 c.execute('UPDATE assignment SET completed_at=NULL,completed_by=NULL WHERE id=%s',(aid,))
             c.execute('UPDATE assignment SET lifecycle=%s,input_version=input_version+1 WHERE id=%s',(target,aid))

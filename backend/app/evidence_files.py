@@ -53,9 +53,7 @@ def save(user, wid, aid, filename, content, label, task_id, requirement_id, repl
             body = EvidenceCreate(kind='FILE', url=url, label=label,
                                   taskIds=[task_id] if task_id else [], requirementIds=requirements)
             co.create_evidence(c, user, wid, aid, body, eid)
-        c.execute("""INSERT INTO evidence_file(evidence_id,filename,content) VALUES(%s,%s,%s)
-                     ON CONFLICT(evidence_id) DO UPDATE SET filename=excluded.filename,content=excluded.content""",
-                  (eid, filename, content))
+        c.execute("UPDATE evidence SET filename=%s,content=%s WHERE id=%s", (filename, content, eid))
         return co._load_evidence(c, aid, eid)
 
 
@@ -77,8 +75,8 @@ def router(actor):
     def download(wid: str, aid: str, eid: str, user=Depends(actor)):
         with transaction() as c:
             scope(c, user, wid, aid)
-            row = c.execute("""SELECT filename,content FROM evidence_file f JOIN evidence e ON e.id=f.evidence_id
-                               WHERE e.id=%s AND e.assignment_id=%s""", (eid, aid)).fetchone()
+            row = c.execute("""SELECT filename,content FROM evidence e
+                               WHERE e.id=%s AND e.assignment_id=%s AND e.content IS NOT NULL""", (eid, aid)).fetchone()
             if not row:
                 raise DomainError('NOT_FOUND', 404)
             return Response(bytes(row['content']), media_type='application/octet-stream', headers={

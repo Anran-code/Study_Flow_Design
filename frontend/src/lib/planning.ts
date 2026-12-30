@@ -1,6 +1,12 @@
 const labels: Record<string, string> = {
   UNKNOWN_AVAILABILITY: '负责人尚未确认该时段是否可用，请先补充可用时间',
   UNCONFIRMED_REQUIREMENTS: '请先在“作业要求确认”页确认全部要求，再重新排程',
+  HANDOFF_UNKNOWN: '进行中任务的交接时间不明，请联系负责人核对进度并完成验收',
+  HANDOFF_UNSCHEDULED: '补报的工时没有对应的计划时段，请先核对并验收该任务',
+  HANDOFF_DELAYED: '预计交接超出原安排或已经超时，请核对剩余工作再重排',
+  REVIEW_OVERDUE: '原定交接时间已过，请先验收或退回待审成果',
+  REWORK_CHECK: '有任务返工，请先核对进度和受影响的后续任务',
+  ADVANCE_RESTRICTED: '提前安排不符合成员的通知要求，请重新排程',
   FIXED_CONFLICT: '固定任务与当前约束冲突，请核对已安排的时间',
   SCHEDULE_CONFLICT: '该时段已被其他作业占用',
   NO_TASKS: '请先添加需要排程的任务',

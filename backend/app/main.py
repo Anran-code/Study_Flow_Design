@@ -51,6 +51,8 @@ from .evidence_files import router as files_router
 app.include_router(files_router(actor))
 from .handoff import router as handoff_router
 app.include_router(handoff_router(actor))
+from .feedback import router as feedback_router
+app.include_router(feedback_router(actor))
 
 @app.get('/health/live')
 def live():return {'status':'ok'}

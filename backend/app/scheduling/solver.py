@@ -1,6 +1,8 @@
 """Bounded greedy scheduling and an explicitly selected CP-SAT comparison path."""
+from datetime import timedelta
 from time import monotonic
-from .rules import fixed_task_ids, needs_block, seconds, stamp, subtract, topology, validate_candidate, merge
+from .rules import (earliest_change, fixed_task_ids, handoff_problem, instant, merge,
+                    needs_block, seconds, stamp, subtract, topology, validate_candidate)
 
 # Measured from acceptance, including at most 60 seconds of queueing and computation.
 REVIEW_SECONDS = 5 * 60
@@ -33,6 +35,12 @@ def prepare(basis):
     lower = max(seconds(basis['now']) + REVIEW_SECONDS, seconds(basis['boundary']['startAt']))
     upper = seconds(basis['boundary']['endAt'])
     old = {b['taskId']: b for b in basis.get('oldBlocks', [])}
+    now = instant(basis['now'])
+    for t in basis['tasks']:
+        prior = old.get(t['id'])
+        issue = handoff_problem(t, instant(prior['endAt']) if prior else None, now)
+        if issue:
+            errors.append({'code': issue, 'taskId': t['id']})
     done = {t['id'] for t in basis['tasks'] if t['state'] == 'DONE'}
     tasks = {t['id']: dict(t, predecessors=[p for p in t['predecessors'] if p not in done])
              for t in basis['tasks'] if needs_block(t, old)}
@@ -58,13 +66,20 @@ def prepare(basis):
             else:
                 fixed[tid] = dict(old[tid], fixed=True)
         end = min(upper, seconds(t['deadline']))
+        if tid not in fixed_ids:
+            # Leave room to review an advance without consuming the notice period.
+            floor = seconds(earliest_change(basis, t, old.get(tid), now + timedelta(seconds=REVIEW_SECONDS)))
+            # This is a personal restriction, not a gap in calendar coverage.
+            lower_for_task = max(lower, floor)
+        else:
+            lower_for_task = lower
         coverage = [(seconds(x['startAt']), seconds(x['endAt'])) for x in cal['coverage']]
-        missing = subtract([(lower, end)] if lower < end else [], coverage)
+        missing = subtract([(lower_for_task, end)] if lower_for_task < end else [], coverage)
         if missing and t['state'] != 'DONE':
             unknown.append({'taskId': tid, 'personId': t['person_id'], 'ranges': [{'startAt': stamp(a), 'endAt': stamp(z)} for a,z in missing]})
-        free = [(max(lower, seconds(w['startAt']), a), min(end, seconds(w['endAt']), z))
+        free = [(max(lower_for_task, seconds(w['startAt']), a), min(end, seconds(w['endAt']), z))
                 for w in cal['windows'] for a,z in coverage
-                if max(lower, seconds(w['startAt']), a) < min(end, seconds(w['endAt']), z)]
+                if max(lower_for_task, seconds(w['startAt']), a) < min(end, seconds(w['endAt']), z)]
         busy = [(seconds(x['startAt']), seconds(x['endAt'])) for x in basis.get('busy', []) if x['personId'] == t['person_id']]
         windows[tid] = sorted(subtract(merge(free), busy))
         optimistic[tid] = sorted(subtract(merge(free + missing), busy))

@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from psycopg.types.json import Jsonb
 from ..db import transaction
+from ..feedback import preferences_for
 from ..contracts import DomainError
 from ..security import scope
 from ..scheduling.rules import instant
@@ -48,9 +49,11 @@ def snapshot(c, assignment, request, now):
     requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
     unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
     requirements = [x for x in requirements if x['confirmed']]
+    prefs = preferences_for(c, assignment)
     return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'scheduleRemaining': True, 'busy': busy,
                      'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
                      'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
+                     'memberPreferences': {p: prefs[p] for p in calendars if p in prefs},
                      'inputVersion': assignment['input_version'], 'basePlanRevisionId': assignment['current_revision_id']})
 
 

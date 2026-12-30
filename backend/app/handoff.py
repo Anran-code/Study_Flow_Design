@@ -91,6 +91,7 @@ def router(actor):
                 raise DomainError('UNFINISHED_TASKS',409)
             c.execute('DELETE FROM membership WHERE workspace_id=%s AND person_id=%s',(wid,pid))
             c.execute("UPDATE assignment SET input_version=input_version+1 WHERE workspace_id=%s AND lifecycle='ACTIVE'",(wid,))
+            c.execute("UPDATE assignment SET scheduling_preferences=scheduling_preferences-%s::text WHERE workspace_id=%s",(pid,wid))
             return {'removed':True}
 
     @api.post('/workspaces/{wid}/assignments/{aid}/lifecycle')

@@ -235,6 +235,9 @@ body:has(dialog[open]) { overflow: hidden }
 .schedule-prompt textarea { padding: 12px; font: inherit; color: var(--text); line-height: 1.6; border: 1px solid #c3d4db; border-radius: 9px; width: 100%; resize: vertical }
 .planner .schedule-prompt .row button { width: auto; font-size: 12px; padding: 5px 9px; max-width: 100%; overflow-wrap: anywhere }
 .schedule-prompt b { color: var(--accent) }
+.planner details.schedule-prompt summary { color: var(--accent); cursor: pointer; font-weight: 600 }
+.planner details.schedule-prompt .row { margin-top: 8px }
+.planner details.schedule-prompt label.checkbox { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere }
 .schedule-source { padding: 12px 24px 0; color: var(--ink); font-size: 13px }
 .schedule-source b { margin-right: 10px }
 @media (max-width: 700px) { .schedule-source { padding: 10px 14px 0 } }

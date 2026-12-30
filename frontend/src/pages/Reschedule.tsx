@@ -13,7 +13,7 @@ function explain(run: Run) {
   const outcome = run.outcome
   if (outcome?.kind === 'NEEDS_INPUT') {
     const codes = new Set(outcome.violations?.map((v) => v.code))
-    if (outcome.reason === 'FIXED_CONFLICT' || !codes.size) codes.add(outcome.reason ?? '')
+    if (outcome.reason === 'FIXED_CONFLICT' || outcome.reason === 'LOCAL_SCOPE' || !codes.size) codes.add(outcome.reason ?? '')
     return [...codes].map(violationLabel).join('。')
   }
   if (outcome?.kind === 'NOT_FOUND') return '搜索预算内未找到方案，可以更换算法或调整时间范围。'
@@ -48,6 +48,9 @@ function slotFailure(reason: string) {
 }
 
 export function ScheduleSource({ reason, count }: { reason: string; count: number }) {
+  if (reason === 'LOCAL_PREFERENCE') return (
+    <div className="schedule-source" role="status">系统根据成员偏好调整了 AI 建议的时段，请在确认前核对变化。</div>
+  )
   if (reason !== 'VALID_SCHEDULE') return (
     <div className="schedule-source" role="status">
       <b className="chip chip-pending">轻量排程</b>{slotFailure(reason)}，已自动改用轻量排程。请核对安排是否符合你的偏好。
@@ -107,6 +110,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, inputV
     event.preventDefault()
     if (pending || disabled || busy || (smart && changed)) return
     const form = new FormData(event.currentTarget)
+    const adjustTaskIds = form.getAll('adjustTask').map(String)
     const startAt = form.get('start') + '+08:00'
     const endAt = form.get('end') + '+08:00'
     if (Date.parse(endAt) <= Math.max(Date.now(), Date.parse(startAt))) {
@@ -129,6 +133,7 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, inputV
       preference: ai ? null : String(form.get('preference')),
       assistantEnabled: ai,
       intentText,
+      ...(revisionId && adjustTaskIds.length > 0 && { adjustTaskIds, expectedInputVersion: inputVersion }),
       ...(smart && { expectedTaskIds: intent.ids, expectedInputVersion: intent.version }),
     } })
   }
@@ -155,6 +160,15 @@ export function Reschedule({ url, revisionId, boundary, deadline, titles, inputV
             结束时间
             <input required type="datetime-local" step="1" name="end" defaultValue={end ? toShanghaiInput(end) : ''} />
           </label>
+          {revisionId && <details className="schedule-prompt" key={revisionId}>
+            <summary>局部重排（可选）</summary>
+            <small>勾选进度有变化的任务，只调整它们和后续任务中尚未开始的部分。其余安排保持原样。不勾选时重排全部未开始的任务。</small>
+            <div className="row">
+              {taskIds.map((id, i) => <label key={id} className="checkbox">
+                <input type="checkbox" name="adjustTask" value={id} />T{i + 1} {titles.get(id)}
+              </label>)}
+            </div>
+          </details>}
           {smart ? (
             <div className="schedule-prompt">
               <label>希望怎样安排任务？

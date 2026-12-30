@@ -6,6 +6,7 @@ from itertools import combinations, product
 from time import monotonic
 
 from ..scheduling.rules import seconds, subtract, validate_candidate
+from ..scheduling.preferences import active_windows, anchors, refine
 from ..scheduling.solver import block, diff
 from .preferences import request_json
 
@@ -34,14 +35,16 @@ def label(ts):
     return f"{dt:%Y-%m-%d} 周{'一二三四五六日'[dt.weekday()]} {period} {dt:%H:%M:%S}"
 
 
-def slot_starts(windows, duration, earliest, latest_end, previous):
+def slot_starts(windows, duration, earliest, latest_end, previous, choices=()):
     """Sample across the whole horizon without enumerating every second."""
     points = set()
+    edges = anchors(choices, duration)
     for a, z in windows:
         a, last = max(a, earliest), min(z, latest_end) - duration
         if a > last:
             continue
         points.update((a, last))
+        points.update(s for s in edges if a <= s <= last)
         if previous is not None and a <= previous <= last:
             points.add(previous)
         hours = range((a + 3599) // 3600, last // 3600 + 1)
@@ -51,9 +54,15 @@ def slot_starts(windows, duration, earliest, latest_end, previous):
     if len(points) <= MAX_SLOTS:
         return sorted(points)
     ordered = sorted(points)
-    selected = {previous} & points
+    selected = {ordered[0], ordered[-1]} | ({previous} & points)
+    for choice in sorted(choices, key=lambda w: w['priority'] != 'IMPORTANT'):
+        a, z = seconds(choice['startAt']), seconds(choice['endAt'])
+        for s in (a, z - duration, z, a - duration):
+            if s in points and len(selected) < MAX_SLOTS:
+                selected.add(s)
     n = MAX_SLOTS - len(selected)
-    selected.update(ordered[round(i * (len(ordered) - 1) / (n - 1))] for i in range(n))
+    remaining = sorted(points - selected)
+    selected.update(remaining[(2 * i + 1) * len(remaining) // (2 * n)] for i in range(n))
     return sorted(selected)
 
 
@@ -132,7 +141,8 @@ def catalog(basis, prepared, intent):
         earliest = max([lower] + [ends[p] for p in preds])
         previous = seconds(old[tid]['startAt']) if tid in old else None
         starts = slot_starts(subtract(windows[tid], occupied[pid]), task['duration_seconds'],
-                             earliest, latest.get(tid, upper), previous)
+                             earliest, latest.get(tid, upper), previous,
+                             active_windows(basis, pid))
         if not starts:
             return None, 'NO_CANDIDATES'
         ends[tid] = starts[0] + task['duration_seconds']
@@ -225,6 +235,8 @@ def generate(run, prepared):
             meta.update(status='FALLBACK', reasonCode='AI_SLOT_CONFLICT')
             return None, meta
         meta['repaired'] = True
-    meta['reasonCode'] = 'VALID_SCHEDULE'
+    ranked = refine(basis, prepared, blocks, monotonic() + REPAIR_SECONDS)
+    meta['reasonCode'] = 'VALID_SCHEDULE' if ranked is blocks else 'LOCAL_PREFERENCE'
+    blocks = ranked
     return {'kind': 'FEASIBLE', 'candidateBlocks': blocks, 'diff': diff(basis, blocks),
             'diagnostics': {'algorithm': 'AI'}}, meta

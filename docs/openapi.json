@@ -3318,6 +3318,22 @@
             "maxItems": 1000,
             "title": "Keeptaskids"
           },
+          "adjustTaskIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusttaskids"
+          },
           "assistantEnabled": {
             "type": "boolean",
             "title": "Assistantenabled",

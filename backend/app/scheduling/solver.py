@@ -1,6 +1,7 @@
 """Bounded greedy scheduling and an explicitly selected CP-SAT comparison path."""
 from datetime import timedelta
 from time import monotonic
+from .preferences import refine, satisfaction
 from .rules import (earliest_change, fixed_task_ids, handoff_problem, instant, merge,
                     needs_block, seconds, stamp, subtract, topology, validate_candidate)
 
@@ -24,7 +25,16 @@ def diff(basis, blocks):
         if previous is None or b['personId'] != previous['personId'] or any(seconds(b[k]) != seconds(previous[k]) for k in ('startAt', 'endAt')):
             changes.append({'taskId': b['taskId'], 'before': previous, 'after': b})
     # Preserve the original change format. Removed tasks have no candidate block.
-    return {'changes': changes, 'removed': list(old.values()),
+    summary = {}
+    if basis.get('adjustTaskIds'):
+        summary['adjustTaskIds'] = sorted(set(basis['adjustTaskIds']))
+    missed = set()
+    scores = satisfaction(basis, blocks, missed)
+    if scores:
+        summary['preferenceSummary'] = {'participants': len(scores), 'allMet': not missed}
+        if missed:
+            summary['preferenceSummary']['unmetKinds'] = sorted(missed)
+    return {**summary, 'changes': changes, 'removed': list(old.values()),
             'movedTaskCount': sum(x['before'] is not None for x in changes),
             'totalShiftSeconds': sum(abs(seconds(x['after']['startAt'])-seconds(x['before']['startAt'])) for x in changes if x['before'])}
 
@@ -44,8 +54,25 @@ def prepare(basis):
     done = {t['id'] for t in basis['tasks'] if t['state'] == 'DONE'}
     tasks = {t['id']: dict(t, predecessors=[p for p in t['predecessors'] if p not in done])
              for t in basis['tasks'] if needs_block(t, old)}
-    order = [tid for tid in order if tid in tasks]
     fixed_ids = fixed_task_ids(basis)
+    local = set()
+    if basis.get('adjustTaskIds') and not errors:
+        affected = set(basis['adjustTaskIds'])
+        original = {t['id']: t for t in basis['tasks']}
+        if not affected <= original.keys():
+            return None, {'kind': 'NEEDS_INPUT', 'reason': 'LOCAL_SCOPE'}
+        # Walk the original DAG before completed predecessors are filtered out.
+        for tid in order:
+            t = original[tid]
+            if affected.intersection(t['predecessors']):
+                affected.add(t['id'])
+        local = {tid for tid, t in tasks.items() if tid not in fixed_ids
+                 and (tid not in affected or t['state'] != 'TODO')}
+        # A historical block can't be invented, silently dropped or backdated.
+        if (old.keys() - tasks.keys() or any(tid not in old or seconds(old[tid]['startAt']) < lower
+                                            for tid in local)):
+            return None, {'kind': 'NEEDS_INPUT', 'reason': 'LOCAL_SCOPE'}
+    order = [tid for tid in order if tid in tasks]
     fixed, windows, optimistic, unknown = {}, {}, {}, []
     if not tasks:
         errors.append({'code': 'NO_TASKS'})
@@ -60,7 +87,10 @@ def prepare(basis):
         if not cal:
             errors.append({'code': 'INVALID_MEMBER', 'taskId': tid})
             continue
-        if tid in fixed_ids:
+        if tid in local:
+            # Freeze only during search. Still check availability and expiry like any TODO.
+            fixed[tid] = dict(old[tid])
+        elif tid in fixed_ids:
             if tid not in old:
                 errors.append({'code': 'MISSING_FIXED_BLOCK', 'taskId': tid})
             else:
@@ -89,7 +119,8 @@ def prepare(basis):
                     if v['code'] != 'MISSING_TASKS' and (v['code'] != 'DEPENDENCY_ORDER' or
                     all(p in fixed for p in tasks[v['taskId']]['predecessors']))]
     if fixed_errors:
-        return None, {'kind': 'NEEDS_INPUT', 'reason': 'FIXED_CONFLICT', 'violations': fixed_errors}
+        reason = 'LOCAL_SCOPE' if any(v.get('taskId') in local for v in fixed_errors) else 'FIXED_CONFLICT'
+        return None, {'kind': 'NEEDS_INPUT', 'reason': reason, 'violations': fixed_errors}
     return (tasks, order, fixed, windows, optimistic, unknown, lower, upper), None
 
 
@@ -222,6 +253,8 @@ def solve(basis, algorithm='LIGHTWEIGHT', preference='EARLY_FINISH', budget=2.0,
         return error
     proof = bound_proof(data)
     if proof:
+        if basis.get('adjustTaskIds'):
+            return {'kind': 'NEEDS_INPUT', 'reason': 'LOCAL_SCOPE', 'proof': proof}
         return {'kind': 'INFEASIBLE', 'proof': proof}
     if algorithm == 'LIGHTWEIGHT':
         candidate = greedy(data, basis, preference, began+budget)
@@ -236,9 +269,13 @@ def solve(basis, algorithm='LIGHTWEIGHT', preference='EARLY_FINISH', budget=2.0,
         violations = validate_candidate(basis, candidate) if algorithm == 'CP_SAT' else []
         if violations:
             raise RuntimeError('SOLVER_RETURNED_INVALID_CANDIDATE')
+        candidate = refine(basis, data, candidate, began + budget)
+        diagnostics['elapsedSeconds'] = monotonic() - began
         return {'kind': 'FEASIBLE', 'candidateBlocks': candidate, 'diff': diff(basis,candidate), 'diagnostics': diagnostics}
     if data[5]:
         return {'kind': 'NEEDS_INPUT', 'reason': 'UNKNOWN_AVAILABILITY', 'missing': data[5], 'diagnostics': diagnostics}
+    if basis.get('adjustTaskIds'):
+        return {'kind': 'NEEDS_INPUT', 'reason': 'LOCAL_SCOPE', 'diagnostics': diagnostics}
     if status == 'INFEASIBLE':
         return {'kind': 'INFEASIBLE', 'proof': {'type': 'CP_SAT_EXHAUSTIVE', 'taskIds': list(data[0])}, 'diagnostics': diagnostics}
     return {'kind': 'NOT_FOUND', 'proof': None, 'reason': 'SEARCH_LIMIT', 'diagnostics': diagnostics}

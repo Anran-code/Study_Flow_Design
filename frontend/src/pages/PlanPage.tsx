@@ -289,6 +289,15 @@ export function PlanPage({
             {draft.confirmBy && <span>请在 {formatShanghai(draft.confirmBy, true, true)} 前确认</span>}
           </div>
           {draft.aiResult && <ScheduleSource reason={draft.aiResult} count={draft.blocks.length} />}
+          {draft.diff?.adjustTaskIds && <div className="schedule-source">局部重排从 {draft.diff.adjustTaskIds.map(id => titles.get(id) ?? id).join('、')} 开始，保留范围外的原安排。</div>}
+          {draft.diff?.preferenceSummary && <div className="schedule-source" role="status">
+            已考虑 {draft.diff.preferenceSummary.participants} 名成员的时段偏好。
+            {draft.diff.preferenceSummary.allMet ? '本次全部满足。' : <>
+              {draft.diff.preferenceSummary.unmetKinds?.includes('PREFER') && '部分首选时段没有排入完整任务。'}
+              {draft.diff.preferenceSummary.unmetKinds?.includes('AVOID') && '部分任务仍与希望避开的时段重叠。'}
+              系统先保证日历、依赖和截止时间，再优先改善满足率最低的成员。
+            </>}
+          </div>}
           <Timeline key={draft.proposalId} blocks={draft.blocks} titles={titles} />
           {draft.basePlanRevisionId && draft.diff && <div className="comparison">
             <h3>对比正式计划 · 调整 {draft.diff.movedTaskCount} · 新增 {draft.diff.changes.length - draft.diff.movedTaskCount} · 移除 {draft.diff.removed?.length ?? 0}</h3>

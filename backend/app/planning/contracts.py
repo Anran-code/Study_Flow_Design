@@ -19,6 +19,9 @@ class PlanningRequest(DTO):
     basePlanRevisionId: str | None = None
     planningBoundary: Boundary
     keepTaskIds: list[str] = Field(default_factory=list, max_length=1000)
+    # Absent for a full run. Preserve the payload of previously queued requests.
+    adjustTaskIds: list[str] | None = Field(default=None, min_length=1, max_length=1000,
+                                            exclude_if=lambda value: value is None)
     assistantEnabled: bool = False
     intentText: str = Field(default='', max_length=2000)
     # T1, T2, ... in the order shown when the user wrote the AI request.
@@ -33,6 +36,10 @@ class PlanningRequest(DTO):
 
     @model_validator(mode='after')
     def coherent(self):
+        if self.adjustTaskIds is not None and (
+            self.operation != 'REPLAN' or self.inputMode != 'AUTOMATIC' or self.expectedInputVersion is None
+        ):
+            raise ValueError('Local replanning requires the current task version and an existing plan')
         if self.algorithm == 'AI' and (self.inputMode != 'AUTOMATIC' or not self.assistantEnabled
                                        or self.preference is not None or not self.intentText.strip()):
             raise ValueError('AI scheduling requires an explicit natural-language request')

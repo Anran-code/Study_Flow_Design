@@ -24,6 +24,9 @@ def reap(c):
 def snapshot(c, assignment, request, now):
     aid, wid = assignment['id'], assignment['workspace_id']
     tasks = c.execute('SELECT * FROM task WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    if request.adjustTaskIds and (request.expectedInputVersion != assignment['input_version']
+                                 or not set(request.adjustTaskIds) <= {t['id'] for t in tasks}):
+        raise DomainError('TASK_LIST_CHANGED')
     # Compare under the assignment lock, after idempotent replay and before queueing.
     # A rename can change the meaning of a quoted title without changing any IDs.
     if request.algorithm == 'AI' and (
@@ -52,6 +55,7 @@ def snapshot(c, assignment, request, now):
     prefs = preferences_for(c, assignment)
     return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'scheduleRemaining': True, 'busy': busy,
                      'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
+                     'adjustTaskIds': request.adjustTaskIds,
                      'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
                      'memberPreferences': {p: prefs[p] for p in calendars if p in prefs},
                      'inputVersion': assignment['input_version'], 'basePlanRevisionId': assignment['current_revision_id']})

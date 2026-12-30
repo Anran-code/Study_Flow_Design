@@ -1,4 +1,5 @@
 const labels: Record<string, string> = {
+  LOCAL_SCOPE: '保留其他安排时未找到局部方案。请核对同一成员的其他任务，勾选更多任务或取消勾选后重新排程。原计划仍生效',
   UNKNOWN_AVAILABILITY: '负责人尚未确认该时段是否可用，请先补充可用时间',
   UNCONFIRMED_REQUIREMENTS: '请先在“作业要求确认”页确认全部要求，再重新排程',
   HANDOFF_UNKNOWN: '进行中任务的交接时间不明，请联系负责人核对进度并完成验收',

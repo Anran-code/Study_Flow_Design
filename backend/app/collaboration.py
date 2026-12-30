@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
 from .contracts import DomainError
 from .security import scope
+from .feedback import impact
 
 MANAGER_ROLES = ('OWNER', 'LEADER')
 TASK_STATES = ('TODO', 'IN_PROGRESS', 'REVIEW', 'DONE')
@@ -398,7 +399,7 @@ def delete_task(c, actor, wid, aid, tid):
 
 def set_task_state(c, actor, wid, aid, tid, body):
     """BR-09 state machine. Only a manager may accept; reopening needs a reason."""
-    scope(c, actor, wid, aid, lock=True)
+    assignment = scope(c, actor, wid, aid, lock=True)
     role = _role(c, actor, wid)
     row = c.execute('SELECT * FROM task WHERE id=%s AND assignment_id=%s', (tid, aid)).fetchone()
     if not row:
@@ -447,12 +448,13 @@ def set_task_state(c, actor, wid, aid, tid, body):
     c.execute('INSERT INTO work_event(assignment_id,task_id,actor_id,action,reason) VALUES(%s,%s,%s,%s,%s)',
               (aid,tid,actor,current+' → '+target,body.reason))
     c.execute(
-        'UPDATE task SET state=%s, reopen_reason=%s, updated_at=now() WHERE id=%s',
+        'UPDATE task SET previous_state=state, state_changed_at=clock_timestamp(), progress_report=NULL, state=%s, reopen_reason=%s, updated_at=now() WHERE id=%s',
         (target, body.reason if current == 'DONE' else row['reopen_reason'], tid),
     )
     # Execution state determines which planned blocks must remain fixed.
     _bump_input_version(c, aid)
-    return _load_task(c, aid, tid)
+    assignment['input_version'] += 1
+    return {**_load_task(c, aid, tid), 'progressImpact': impact(c, assignment)}
 
 
 def set_task_blocked(c, actor, wid, aid, tid, body):

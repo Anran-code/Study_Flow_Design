@@ -1,0 +1,80 @@
+[
+  {
+    "state": "DONE",
+    "now": "2026-10-26T09:25:00+08:00",
+    "preference": "KEEP_CURRENT",
+    "deadline": "2026-10-26T13:00:00+08:00",
+    "kind": "FEASIBLE",
+    "startY": "2026-10-26T10:00:00+08:00",
+    "violations": [],
+    "proof": null
+  },
+  {
+    "state": "DONE",
+    "now": "2026-10-26T09:25:00+08:00",
+    "preference": "EARLY_FINISH",
+    "deadline": "2026-10-26T13:00:00+08:00",
+    "kind": "FEASIBLE",
+    "startY": "2026-10-26T09:30:00+08:00",
+    "violations": [],
+    "proof": null
+  },
+  {
+    "state": "REVIEW",
+    "now": "2026-10-26T09:25:00+08:00",
+    "preference": "EARLY_FINISH",
+    "deadline": "2026-10-26T13:00:00+08:00",
+    "kind": "FEASIBLE",
+    "startY": "2026-10-26T10:00:00+08:00",
+    "violations": [],
+    "proof": null
+  },
+  {
+    "state": "IN_PROGRESS",
+    "now": "2026-10-26T10:10:00+08:00",
+    "preference": "KEEP_CURRENT",
+    "deadline": "2026-10-26T13:00:00+08:00",
+    "kind": "NEEDS_INPUT",
+    "startY": null,
+    "violations": [
+      {
+        "code": "HANDOFF_UNKNOWN",
+        "taskId": "X"
+      }
+    ],
+    "proof": null
+  },
+  {
+    "state": "DONE",
+    "now": "2026-10-26T10:40:00+08:00",
+    "preference": "KEEP_CURRENT",
+    "deadline": "2026-10-26T13:00:00+08:00",
+    "kind": "FEASIBLE",
+    "startY": "2026-10-26T10:45:00+08:00",
+    "violations": [],
+    "proof": null
+  },
+  {
+    "state": "DONE",
+    "now": "2026-10-26T10:40:00+08:00",
+    "preference": "KEEP_CURRENT",
+    "deadline": "2026-10-26T11:30:00+08:00",
+    "kind": "INFEASIBLE",
+    "startY": null,
+    "violations": [],
+    "proof": {
+      "type": "EARLIEST_COMPLETION_BOUND",
+      "taskIds": [
+        "Y"
+      ],
+      "earliestStart": "2026-10-26T02:45:00+00:00",
+      "durationSeconds": 3600,
+      "possibleWindows": [
+        [
+          1792982700,
+          1792985400
+        ]
+      ]
+    }
+  }
+]

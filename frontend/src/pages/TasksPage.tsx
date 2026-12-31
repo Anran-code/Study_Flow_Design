@@ -4,12 +4,14 @@ import { Link, useLocation } from 'react-router-dom'
 import { Dialog, Meter, Person } from '../app/Shared'
 import { stagesFor, TaskGraph, TaskStatus } from './TaskGraph'
 import { ApiError, api } from '../api/client'
-import { collaborationApi } from '../api/endpoints'
-import type { Requirement, Task, TaskState } from '../api/types'
+import { collaborationApi, feedbackApi } from '../api/endpoints'
+import type { ProgressImpact, Requirement, Task, TaskState } from '../api/types'
 import { canManage, useAuth } from '../auth/AuthContext'
 import { addDays, formatDuration, formatShanghai, todayShanghai, toShanghaiInput } from '../lib/time'
+import { progressSummary } from '../lib/feedback'
 import { taskTime } from './Collection'
 import { TaskEvidence } from './TaskEvidence'
+import { ProgressImpactPanel, ProgressReportForm } from './ProgressFeedback'
 import { useAssignmentContext } from '../app/useAssignmentContext'
 
 /**
@@ -42,21 +44,28 @@ export function TasksPage() {
   const [busy, setBusy] = useState(false)
   const [initial, modify] = useState<Task>()
   const [history, setHistory] = useState<{id:number;task_id:string;actor_id:string;action:string;reason:string;created_at:string}[]>([])
+  const [impact, setImpact] = useState<ProgressImpact | null>(null)
+  const [taskInputVersion, setTaskInputVersion] = useState(0)
+  const [progressOpen, setProgressOpen] = useState(false)
+  const [progressNotice, setProgressNotice] = useState('')
   const root = collaborationApi.tasks(workspaceId,assignmentId)
   const eventsUrl = '/api/workspaces/'+workspaceId+'/assignments/'+assignmentId+'/events'
   const [showForm, setShowForm] = useState(Boolean(location.state?.create))
 
   const load = useCallback(async () => {
     try {
-      const [t, r, events] = await Promise.all([
-        api.get<{ tasks: Task[] }>(collaborationApi.tasks(workspaceId, assignmentId)),
+      const [t, r, events, pi] = await Promise.all([
+        api.get<{ tasks: Task[]; inputVersion: number }>(collaborationApi.tasks(workspaceId, assignmentId)),
         api.get<{ requirements: Requirement[] }>(collaborationApi.requirements(workspaceId, assignmentId)),
         api.get<typeof history>(eventsUrl),
+        api.get<ProgressImpact>(feedbackApi.progressImpact(workspaceId, assignmentId)).catch(() => null),
       ])
       setHistory(events)
       setTasks(t.tasks.map((task, i) => task.title ? task : { ...task, title: '未命名任务 ' + (i + 1) }))
       setReady(true)
       setRequirements(r.requirements)
+      if (pi) { setImpact(pi); setTaskInputVersion(pi.inputVersion) }
+      else if (typeof t.inputVersion === 'number') setTaskInputVersion(t.inputVersion)
       setError(null)
     } catch (err) {
       setError(describe(err))
@@ -109,7 +118,9 @@ export function TasksPage() {
     if (!next) return
     setBusy(true)
     try {
-      await api.post(collaborationApi.taskState(workspaceId, assignmentId, task.id), { state: next, reason })
+      const result = await api.post<{ progressImpact?: ProgressImpact }>(collaborationApi.taskState(workspaceId, assignmentId, task.id), { state: next, reason })
+      if (result.progressImpact) { setImpact(result.progressImpact); setTaskInputVersion(result.progressImpact.inputVersion) }
+      setProgressOpen(false); setProgressNotice('')
       await load()
     } catch (err) {
       setError(describe(err))
@@ -135,6 +146,8 @@ export function TasksPage() {
   const allowed = active && writable && (manager || (active.personId === meId && active.state !== 'REVIEW'))
   const successors = tasks.filter(t => t.predecessors.includes(active?.id))
   const related = requirements.filter(r => active?.requirementIds.includes(r.id))
+  const activeImpact = active ? impact?.impacts.find(i => i.taskId === active.id) ?? null : null
+  const activeProgress = activeImpact?.progress ?? null
 
   useEffect(() => {
     if (!ready || !location.state?.taskId) return
@@ -144,6 +157,11 @@ export function TasksPage() {
       document.querySelector('.node[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
     }
   }, [ready, location.state])
+
+  useEffect(() => {
+    setProgressOpen(false)
+    setProgressNotice('')
+  }, [active?.id])
 
   function select(id: string) {
     if (byId.get(id)?.personId !== meId) setMine(false)
@@ -252,6 +270,26 @@ export function TasksPage() {
           {active.blocked ? <p className="alert alert-warn">任务已阻塞，解除后才能推进。{active.blockedReason}</p> :
             waiting.length > 0 ? <p className="notice">还有 {waiting.length} 项前置任务未完成，全部完成后才能验收。</p> :
             active.state === 'REVIEW' && !manager && <p className="notice">已提交，等待管理者验收。</p>}
+          {activeProgress && <p className="notice"><Clock3 />已补报：{progressSummary(activeProgress)}</p>}
+          {active.personId === meId && active.state === 'IN_PROGRESS' && writable && <div className="progress-block">
+            <div className="between">
+              <div>
+                <strong><Clock3 />进度与交接</strong>
+                <p className="muted">{activeProgress ? '负责人可继续补报最新剩余工时与预计交接。' : '尚未补报。任务进行中，超时或交接未知时排程会暂停并提示补报。'}</p>
+              </div>
+              {!progressOpen && <button type="button" disabled={busy} onClick={() => { setProgressOpen(true); setProgressNotice('') }}>补报进度</button>}
+            </div>
+            {progressNotice && <p className="alert alert-ok" role="status">{progressNotice}</p>}
+            {progressOpen && <ProgressReportForm key={active.id + ':' + taskInputVersion} task={active} current={activeProgress} inputVersion={taskInputVersion}
+              onCancel={() => setProgressOpen(false)}
+              onSaved={(next) => {
+                setImpact(next)
+                setTaskInputVersion(next.inputVersion)
+                setProgressOpen(false)
+                setProgressNotice('已保存补报；补报只更新进度，不会代替组长验收。')
+                void load()
+              }} />}
+          </div>}
           <div className="relations">
             <div><small>前置任务</small>{active.predecessors.length ? active.predecessors.map(relatedTask) : '无'}</div>
             <div><small>后续任务</small>{successors.length ? successors.map(t => relatedTask(t.id)) : '无'}</div>
@@ -269,6 +307,7 @@ export function TasksPage() {
           {history.filter(h=>h.task_id===active.id).map(h=><p key={h.id}>{formatShanghai(h.created_at)} · {h.actor_id} · {h.action}　{h.reason}</p>)}
           <TaskEvidence key={active.id} task={active} />
         </section>}
+        <ProgressImpactPanel impact={impact} tasks={tasks} onSelect={select} />
         <div className="between"><Link to="/workbench">← 返回工作台查看时间收集与验收进度</Link>
           <Link className="step-link" to="/plans">查看排程与计划 <ArrowRight /></Link></div>
       </>}
@@ -384,6 +423,10 @@ function describe(err: unknown): string {
       return '重新打开已完成任务必须填写理由。'
     case 'FORBIDDEN':
       return '只有小组管理者可以验收任务。'
+    case 'STALE_INPUT':
+      return '作业输入已变化，请刷新后再操作。'
+    case 'NOT_IN_PROGRESS':
+      return '任务已不在进行中，请刷新后核对状态。'
     case 'TASK_HAS_HISTORY': return '任务已有计划、成果或状态记录，不能删除。'
     case 'TASK_HAS_DEPENDENTS':
       return '还有任务依赖它，不能删除。'

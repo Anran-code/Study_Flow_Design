@@ -1,7 +1,7 @@
 import { AccountTools } from '../pages/Manage'
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, BookOpen, LayoutDashboard, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, GitFork, Layers, LogOut, Menu, ChevronDown, X } from 'lucide-react'
+import { ArrowUpRight, BookOpen, LayoutDashboard, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, GitFork, Layers, LogOut, Menu, ChevronDown, X, SlidersHorizontal } from 'lucide-react'
 import { canManage, useAuth } from '../auth/AuthContext'
 import { useBoard } from './WorkbenchContext'
 import { Brand, Dialog, Person } from './Shared'
@@ -9,6 +9,7 @@ import { Brand, Dialog, Person } from './Shared'
 const routes = [
   { to: '/workbench', Icon: LayoutDashboard, title: '作业工作台', hint: '创建或切换作业，邀请同学，查看待办与验收进度。' },
   { to: '/availability', Icon: CalendarDays, title: '我的可用时间', hint: '填好自己有空的时段，让系统知道什么时候能安排任务。' },
+  { to: '/preferences', Icon: SlidersHorizontal, title: '我的排程偏好', hint: '填写希望优先或避开的时段、是否接受提前及最短通知；只影响你自己。' },
   { to: '/requirements', Icon: FileCheck2, title: '作业要求确认', hint: '录入作业要求，管理者逐项确认后才能排程。' },
   { to: '/tasks', Icon: GitFork, title: '任务与依赖', hint: '拆分任务，指定负责人、工时和先后顺序。' },
   { to: '/plans', Icon: CalendarRange, title: '排程与计划确认', hint: '管理者生成草案并确认，成员按生效计划推进任务。' },
@@ -44,7 +45,7 @@ export function AppShell() {
         <nav aria-label="工作区">
           {routes.map(({ to, Icon, title }, index) => (
             <div key={to}>
-              {index === 2 && <div className="eyebrow">小组协作</div>}
+              {index === 3 && <div className="eyebrow">小组协作</div>}
               <NavLink to={to} onClick={() => setMenu(false)}><Icon />{title}{!index && invitations.length > 0 && <b className="mail-count">{invitations.length}</b>}</NavLink>
             </div>
           ))}

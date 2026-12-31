@@ -29,6 +29,13 @@ export const plansApi = {
   notifications: `${base}/me/notifications`,
 }
 
+export const feedbackApi = {
+  preference: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/my-preference`,
+  progressImpact: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}/progress-impact`,
+  taskProgress: (wid: string, aid: string, tid: string) =>
+    `${base}/workspaces/${wid}/assignments/${aid}/tasks/${tid}/progress`,
+}
+
 export const collaborationApi = {
   assignments: (wid: string) => `${base}/workspaces/${wid}/assignments`,
   assignment: (wid: string, aid: string) => `${base}/workspaces/${wid}/assignments/${aid}`,

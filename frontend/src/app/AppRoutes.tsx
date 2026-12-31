@@ -7,6 +7,7 @@ import { PlanPage } from '../pages/PlanPage'
 import { RequirementsPage } from '../pages/RequirementsPage'
 import { TasksPage } from '../pages/TasksPage'
 import { DeliveryPage } from '../pages/DeliveryPage'
+import { PreferencePage } from '../pages/PreferencePage'
 import { WorkbenchProvider } from './WorkbenchContext'
 import { WorkbenchPage } from '../pages/WorkbenchPage'
 import { useAssignmentContext } from './useAssignmentContext'
@@ -46,6 +47,7 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/workbench" replace />} />
         <Route path="workbench" element={<WorkbenchPage />} />
         <Route path="availability" element={<AvailabilityPage />} />
+        <Route path="preferences" element={<PreferencePage />} />
         <Route path="plans" element={<PlanRoute />} />
         <Route path="requirements" element={<RequirementsPage />} />
         <Route path="tasks" element={<TasksPage />} />

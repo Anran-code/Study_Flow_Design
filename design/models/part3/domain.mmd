@@ -9,6 +9,8 @@ erDiagram
     requirement }o--o{ task : task_requirement
     evidence }o--o{ task : evidence_task
     evidence }o--o{ requirement : evidence_requirement
+    assignment ||--o{ planning_run : queues
+    planning_run |o--o| proposal : generates
     assignment ||--o{ proposal : receives
     proposal ||--o| revision : applied
     revision ||--o{ plan_slot : records

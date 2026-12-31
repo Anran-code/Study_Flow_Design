@@ -59,10 +59,13 @@ class TaskBlock(DTO):
     reason: str | None = Field(default=None, max_length=500)
 
 
-class EvidenceCreate(DTO):
+class Replacement(DTO):
     url: str = Field(min_length=1, max_length=2000)
-    kind: str = Field(default='LINK', pattern='^(LINK|FILE)$')
     label: str | None = Field(default=None, max_length=200)
+
+
+class EvidenceCreate(Replacement):
+    kind: str = Field(default='LINK', pattern='^(LINK|FILE)$')
     taskIds: list[str] = Field(default_factory=list, max_length=100)
     requirementIds: list[str] = Field(default_factory=list, max_length=100)
 

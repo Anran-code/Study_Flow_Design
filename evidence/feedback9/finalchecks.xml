@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="41" time="81.936" timestamp="2026-12-31T00:06:49.512875+08:00">
+    <testcase classname="tests.integration.test_feedback" name="test_only_own_preferences_and_withdrawal" time="3.466" />
+    <testcase classname="tests.integration.test_feedback" name="test_report_invalidates_saved_and_queued_draft" time="4.649" />
+    <testcase classname="tests.integration.test_feedback" name="test_done_and_rework_impact_without_republishing" time="2.573" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-I-work0]" time="4.801" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-II-work1]" time="4.465" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-III-work2]" time="4.953" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[CST3492-B-work3]" time="4.315" />
+    <testcase classname="tests.integration.test_feedback" name="test_leave_drops_preference_and_membership_access" time="1.579" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[IN_PROGRESS-HANDOFF_UNKNOWN-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[IN_PROGRESS-HANDOFF_UNKNOWN-CP_SAT]" time="0.555" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[REVIEW-REVIEW_OVERDUE-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[REVIEW-REVIEW_OVERDUE-CP_SAT]" time="0.002" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[False-0-10-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[False-0-10-CP_SAT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-15-9.75-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-15-9.75-CP_SAT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-90-10-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-90-10-CP_SAT]" time="0.001" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_first_plan_then_replan" time="2.663" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_rejects_changed_numbering_before_queueing" time="2.038" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_rejects_stale_title_before_queueing[False]" time="1.765" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_rejects_stale_title_before_queueing[True]" time="1.864" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_replay_survives_task_changes" time="1.005" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_numeric_title_preserves_model_request" time="2.066" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_duplicate_title_requires_input_without_charging_or_fallback" time="2.239" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_resolve_overlap_keeps_only_available_slot_for_second_task" time="1.395" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_falls_back_once[timeout-MODEL_TIMEOUT]" time="1.696" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_falls_back_once[{&quot;picks&quot;:{&quot;T1&quot;:0}}-INVALID_MODEL_OUTPUT]" time="1.633" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_falls_back_once[{&quot;picks&quot;:{&quot;T1&quot;:1,&quot;T1&quot;:2}}-INVALID_MODEL_OUTPUT]" time="1.411" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_falls_back_once[{&quot;picks&quot;:{&quot;T1&quot;:1},&quot;confirm&quot;:true}-INVALID_MODEL_OUTPUT]" time="1.330" />
+    <testcase classname="tests.integration.test_ai_scheduling" name="test_ai_falls_back_once[None-CONFIGURATION_MISSING]" time="1.516" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_free_now_allows_time_to_confirm[LIGHTWEIGHT]" time="3.791" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_free_now_allows_time_to_confirm[CP_SAT]" time="3.624" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_expired_draft_cannot_be_confirmed_and_can_be_regenerated" time="2.233" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_done_before_first_plan_unblocks_successor[LIGHTWEIGHT]" time="2.423" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_done_before_first_plan_unblocks_successor[CP_SAT]" time="1.957" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_manual_history_does_not_set_the_confirmation_deadline" time="2.107" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_changes_invalidate_inflight_run_and_saved_proposal[new_requirement]" time="2.769" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_changes_invalidate_inflight_run_and_saved_proposal[start_task]" time="2.755" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_proposals_explain_calendar_and_revision_changes_without_relabeling_applied" time="2.212" />
+    <testcase classname="tests.integration.test_collaboration_planning" name="test_confirmed_requirement_and_dependency_flow_into_schedule" time="3.657" />
+  </testsuite>
+</testsuites>

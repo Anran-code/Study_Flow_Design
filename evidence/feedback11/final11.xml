@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="22" time="22.637" timestamp="2026-12-31T01:16:27.660331+08:00">
+    <testcase classname="tests.solver.test_feedback11" name="test_model_catalog_includes_boundaries_but_never_sends_personal_rules" time="0.002" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_selection_after_simulated_model_choice" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_expired_windows_and_anonymous_conflict_categories" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_avoid_boundary_and_cross_group[LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_avoid_boundary_and_cross_group[CP_SAT]" time="0.806" />
+    <testcase classname="tests.solver.test_feedback11" name="test_fairness_before_average_and_task_order[LIGHTWEIGHT]" time="0.002" />
+    <testcase classname="tests.solver.test_feedback11" name="test_fairness_before_average_and_task_order[CP_SAT]" time="0.003" />
+    <testcase classname="tests.solver.test_feedback11" name="test_personal_rule_counted_once_and_avoid_applies_to_all_tasks" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_minimum_can_outweigh_a_higher_average_and_the_existing_plan" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_keeps_unrelated_and_started_work_and_follows_indirect_edges[LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_keeps_unrelated_and_started_work_and_follows_indirect_edges[CP_SAT]" time="0.004" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_cannot_implicitly_move_blocker[LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_cannot_implicitly_move_blocker[CP_SAT]" time="0.002" />
+    <testcase classname="tests.solver.test_feedback11" name="test_soft_window_never_overrides_advance_consent_or_notice[False-0-10]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_soft_window_never_overrides_advance_consent_or_notice[True-15-9.75]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_soft_window_never_overrides_advance_consent_or_notice[True-45-10]" time="0.001" />
+    <testcase classname="tests.solver.test_feedback11" name="test_local_never_grants_fixed_status_to_out_of_scope_overdue_todo" time="0.000" />
+    <testcase classname="tests.integration.test_feedback11" name="test_member_window_survives_offline_and_is_rechecked_on_publish[AI]" time="3.751" />
+    <testcase classname="tests.integration.test_feedback11" name="test_member_window_survives_offline_and_is_rechecked_on_publish[LIGHTWEIGHT]" time="3.635" />
+    <testcase classname="tests.integration.test_feedback11" name="test_member_window_survives_offline_and_is_rechecked_on_publish[CP_SAT]" time="3.578" />
+    <testcase classname="tests.integration.test_feedback11" name="test_manual_choice_can_override_soft_windows_but_not_refusal" time="4.996" />
+    <testcase classname="tests.integration.test_feedback11" name="test_local_scope_api_keeps_old_plan_on_rejection_and_replays_safely" time="5.373" />
+  </testsuite>
+</testsuites>

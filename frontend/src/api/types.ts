@@ -168,6 +168,50 @@ export interface Task {
   requirementIds: string[]
   /** Independent flag: blocked is not a state. */
   blocked: boolean
+  blockedReason?: string | null
+}
+
+// ------------------------------------------------- feedback (#9 / #10) --
+
+export type PreferenceKind = 'PREFER' | 'AVOID'
+export type PreferencePriority = 'NORMAL' | 'IMPORTANT'
+
+export interface PreferenceWindow extends Interval {
+  kind: PreferenceKind
+  priority: PreferencePriority
+}
+
+export interface SchedulingPreference {
+  windows: PreferenceWindow[]
+  allowEarlier: boolean
+  noticeMinutes: number
+}
+
+export interface MyPreferenceResponse {
+  inputVersion: number
+  preference: SchedulingPreference | null
+}
+
+export interface ProgressReport {
+  remainingMinutes: number
+  expectedHandoffAt: IsoInstant | null
+  reportedAt?: IsoInstant
+}
+
+export interface ProgressImpactItem {
+  taskId: string
+  reason: string
+  plannedEndAt: IsoInstant | null
+  stateChangedAt: IsoInstant | null
+  progress: ProgressReport | null
+  affectedTaskIds: string[]
+}
+
+export interface ProgressImpact {
+  inputVersion: number
+  revisionId: string | null
+  preferenceCount: number
+  impacts: ProgressImpactItem[]
 }
 
 export type EvidenceKind = 'LINK' | 'FILE'
@@ -176,6 +220,8 @@ export interface Evidence {
   id: string
   assignmentId: string
   url: string
+  filename?: string | null
+  fileSize?: number | null
   kind: EvidenceKind
   label: string | null
   taskIds: string[]

@@ -1,0 +1,3 @@
+PASS LIGHTWEIGHT explains the five-minute review window
+PASS CP_SAT explains the five-minute review window
+PASS live expiry, automatic refresh, regeneration and confirmation of v1

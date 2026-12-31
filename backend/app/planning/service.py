@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from psycopg.types.json import Jsonb
 from ..db import transaction
+from ..feedback import preferences_for
 from ..contracts import DomainError
 from ..security import scope
 from ..scheduling.rules import instant
@@ -23,6 +24,16 @@ def reap(c):
 def snapshot(c, assignment, request, now):
     aid, wid = assignment['id'], assignment['workspace_id']
     tasks = c.execute('SELECT * FROM task WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
+    if request.adjustTaskIds and (request.expectedInputVersion != assignment['input_version']
+                                 or not set(request.adjustTaskIds) <= {t['id'] for t in tasks}):
+        raise DomainError('TASK_LIST_CHANGED')
+    # Compare under the assignment lock, after idempotent replay and before queueing.
+    # A rename can change the meaning of a quoted title without changing any IDs.
+    if request.algorithm == 'AI' and (
+        request.expectedInputVersion != assignment['input_version']
+        or request.expectedTaskIds != sorted(t['id'] for t in tasks)
+    ):
+        raise DomainError('TASK_LIST_CHANGED')
     people = sorted({t['person_id'] for t in tasks})
     calendars = {}
     for pid in people:
@@ -41,9 +52,12 @@ def snapshot(c, assignment, request, now):
     requirements = c.execute('SELECT id,text,source,origin,confirmed FROM requirement WHERE assignment_id=%s ORDER BY id', (aid,)).fetchall()
     unconfirmed = [x['id'] for x in requirements if not x['confirmed']]
     requirements = [x for x in requirements if x['confirmed']]
-    return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'busy': busy,
+    prefs = preferences_for(c, assignment)
+    return jsonable({'tasks': tasks, 'calendars': calendars, 'oldBlocks': old, 'scheduleRemaining': True, 'busy': busy,
                      'boundary': boundary, 'now': now, 'keepTaskIds': request.keepTaskIds,
+                     'adjustTaskIds': request.adjustTaskIds,
                      'requirements': requirements, 'unconfirmedRequirementIds': unconfirmed,
+                     'memberPreferences': {p: prefs[p] for p in calendars if p in prefs},
                      'inputVersion': assignment['input_version'], 'basePlanRevisionId': assignment['current_revision_id']})
 
 
@@ -150,18 +164,25 @@ def finish(run, result=None, error=None, diagnostics=None):
         if c.execute('SELECT clock_timestamp()>= %s AS expired',(r['deadline_at'],)).fetchone()['expired']:
             c.execute("UPDATE planning_run SET status='TIMED_OUT',finished_at=clock_timestamp() WHERE id=%s",(run['id'],))
             return run_view(c.execute('SELECT * FROM planning_run WHERE id=%s',(run['id'],)).fetchone())
-        pid = None
-        if not error and result['kind'] == 'FEASIBLE':
-            pid = str(uuid.uuid4())
-            c.execute('INSERT INTO proposal(id,assignment_id,basis_token,input_version,base_revision_id,calendar_versions,blocks,boundary) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
-                      (pid,run['assignment_id'],run['basis_token'],basis['inputVersion'],basis['basePlanRevisionId'],
-                       Jsonb({p:x['version'] for p,x in basis['calendars'].items()}),Jsonb(result['candidateBlocks']),Jsonb(basis['boundary'])))
-        row = c.execute('UPDATE planning_run SET status=%s,outcome=%s,error=%s,diagnostics=%s,proposal_id=%s,finished_at=clock_timestamp() WHERE id=%s AND deadline_at>clock_timestamp() RETURNING *',
-                        ('FAILED' if error else 'COMPLETED',Jsonb(result) if not error else None,Jsonb(error) if error else None,Jsonb(diagnostics or {}),pid,run['id'])).fetchone()
-        if not row:
-            # Rolls back a draft inserted just as the deadline expired.
+        # Store the draft blocks once. The run projection adds them back for API clients.
+        outcome = {} if error else dict(result)
+        draft = outcome.get('kind') == 'FEASIBLE'
+        blocks = outcome.pop('candidateBlocks') if draft else None
+        versions = {p: x['version'] for p, x in basis['calendars'].items()}
+        saved = c.execute("""
+            UPDATE plan SET run_status=%s, outcome=%s, error=%s, diagnostics=%s,
+              proposal_id=%s, input_version=%s, base_revision_id=%s, calendar_versions=%s,
+              blocks=%s, boundary=%s, finished_at=clock_timestamp()
+            WHERE run_id=%s AND deadline_at>clock_timestamp() RETURNING run_id
+        """, ('FAILED' if error else 'COMPLETED', None if error else Jsonb(outcome),
+              Jsonb(error) if error else None, Jsonb(diagnostics or {}),
+              str(uuid.uuid4()) if draft else None, basis['inputVersion'] if draft else None,
+              basis['basePlanRevisionId'] if draft else None, Jsonb(versions) if draft else None,
+              Jsonb(blocks) if draft else None, Jsonb(basis['boundary']) if draft else None,
+              run['id'])).fetchone()
+        if not saved:
             raise DomainError('RUN_NOT_ACTIVE')
-        return run_view(row)
+        return run_view(c.execute('SELECT * FROM planning_run WHERE id=%s', (run['id'],)).fetchone())
 
 
 def proposal_view(c,p,assignment):
@@ -181,11 +202,14 @@ def proposal_view(c,p,assignment):
         confirm_by = min((instant(b['startAt']) for b in p['blocks'] if not b.get('fixed')), default=None)
         if confirm_by and confirm_by < datetime.now(timezone.utc):
             reasons.append('START_TIME_PASSED')
-    r = c.execute('SELECT id,outcome FROM planning_run WHERE proposal_id=%s',(p['id'],)).fetchone()
+    r = c.execute("""SELECT id, outcome, request->>'algorithm' AS requested,
+                     diagnostics->'model'->>'reasonCode' AS reason
+                     FROM planning_run WHERE proposal_id=%s""",(p['id'],)).fetchone()
     return {'proposalId':p['id'],'basisToken':p['basis_token'],'basePlanRevisionId':p['base_revision_id'],
             'status':'STALE' if reasons else p['status'], 'staleReasons':reasons, 'blocks':p['blocks'],
             'confirmBy':confirm_by.isoformat() if confirm_by else None,
             'planningBoundary':p['boundary'],'runId':r['id'] if r else None,
+            'aiResult': r['reason'] if r and r['requested'] == 'AI' else None,
             'diff':r['outcome'].get('diff') if r else None,'currentPlanRevisionId':assignment['current_revision_id']}
 
 

@@ -1,5 +1,5 @@
 """Shared pure rules for proposals and confirmation; clock is injectable."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import ceil
 from ..contracts import interval, contains, merge
 
@@ -60,9 +60,41 @@ def needs_block(task, old):
 
 
 def fixed_task_ids(basis):
+    # Live snapshots can schedule remaining effort when work began before publication.
+    historical = {b['taskId'] for b in basis.get('oldBlocks', [])}
     return set(basis.get('keepTaskIds', [])) | {
         t['id'] for t in basis['tasks'] if t['state'] in ('DONE', 'IN_PROGRESS', 'REVIEW')
+        and (t['state']=='DONE' or t['id'] in historical or not basis.get('scheduleRemaining'))
     }
+
+
+def handoff_problem(task, planned_end, now):
+    """An elapsed slot is not evidence that its owner finished work."""
+    if task['state'] not in ('IN_PROGRESS', 'REVIEW'):
+        return None
+    report = task.get('progress_report')
+    if task.get('previous_state') in ('DONE', 'REVIEW') and task['state'] == 'IN_PROGRESS' and not report:
+        return 'REWORK_CHECK'
+    if report:
+        eta = report.get('expectedHandoffAt')
+        if not eta:
+            return 'HANDOFF_UNKNOWN'
+        if not planned_end:
+            return 'HANDOFF_UNSCHEDULED'
+        if instant(eta) <= now or instant(eta) > planned_end:
+            return 'HANDOFF_DELAYED'
+    if planned_end and planned_end <= now:
+        return 'REVIEW_OVERDUE' if task['state'] == 'REVIEW' else 'HANDOFF_UNKNOWN'
+    return None
+
+
+def earliest_change(basis, task, old, now):
+    """Explicit advance restrictions apply only to the same owner's previous slot."""
+    pref = basis.get('memberPreferences', {}).get(task['person_id'])
+    if pref is None or not old or old['personId'] != task['person_id']:
+        return now
+    start = instant(old['startAt'])
+    return min(start, now + timedelta(minutes=pref['noticeMinutes'])) if pref['allowEarlier'] else start
 
 
 def validate_candidate(basis, blocks, *, now=None, busy=None):
@@ -102,6 +134,11 @@ def validate_candidate(basis, blocks, *, now=None, busy=None):
             fail('FIXED_BLOCK_CHANGED', tid)
         if task['state'] == 'DONE':
             continue
+        issue = handoff_problem(task, instant(previous['endAt']) if previous else None, now)
+        if issue:
+            fail(issue, tid)
+        if not fixed and a >= now and a < earliest_change(basis, task, previous, now):
+            fail('ADVANCE_RESTRICTED', tid)
         if not fixed and a < max(now, lower):
             fail('PAST_OR_OUTSIDE_BOUNDARY', tid)
         if z > min(upper, instant(task['deadline'])) or (z-a).total_seconds() != task['duration_seconds']:

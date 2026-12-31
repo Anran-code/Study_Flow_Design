@@ -1,0 +1,7 @@
+PASS stale reasons, no stale confirmation, member read-only
+PASS real worker blocks unconfirmed requirements and generates after confirmation
+PASS Chinese explanation for unknown availability
+PASS repeated 503, same key and body, refresh and close without re-login
+PASS post-commit 503 replay created only v1
+PASS refresh keeps unresolved confirmation when only an older plan exists
+PASS replan on v1, post-commit disconnect, refresh matched v2 without resubmission

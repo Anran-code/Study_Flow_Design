@@ -14,6 +14,7 @@ export interface Run {
     violations?: { code: string }[]
   } | null
   diagnostics?: {
+    algorithm?: string
     preference?: string
     model?: { status: string; reasonCode: string; calls: number }
   }
@@ -28,6 +29,9 @@ export interface PlanningBody {
   preference: string | null
   assistantEnabled: boolean
   intentText: string
+  expectedTaskIds?: string[]
+  adjustTaskIds?: string[]
+  expectedInputVersion?: number
 }
 
 // Keep an exact POST only until a run ID is known. After that recovery is read-only.
@@ -47,13 +51,14 @@ function rejected(err: ApiError) {
     case 'PLANNING_ALREADY_ACTIVE': return '已有排程正在进行，请稍后刷新草案与计划。'
     case 'PLANNING_BUSY': return '排程队列已满，请稍后重试。'
     case 'STALE_PROPOSAL': return '正式计划已更新，请刷新后重新排程。'
+    case 'TASK_LIST_CHANGED': return '排程依据已变化，未生成草案。请刷新页面，核对任务、偏好和重排范围后再试。'
     case 'REQUEST_ID_REUSED': return '原请求与当前内容不一致，请刷新后核对草案。'
     case 'FORBIDDEN': return '当前账号没有排程权限，请联系管理者。'
     default: return '无法处理本次排程，请核对时间范围和任务后重试。'
   }
 }
 
-export function usePlanningRun(url: string, onReady: () => void) {
+export function usePlanningRun(url: string, onReady: (id: string) => void) {
   const { me } = useAuth()
   const key = 'studyflow:planning:' + JSON.stringify([me?.personId, url])
   const [pending, setPending] = useState(() => restore(key))
@@ -93,7 +98,7 @@ export function usePlanningRun(url: string, onReady: () => void) {
         remember({ runId: result.runId })
       } else {
         remember(null)
-        if (result.proposalId) onReady()
+        if (result.proposalId) onReady(result.proposalId)
       }
     } catch (err) {
       if (controller.signal.aborted && controller.signal.reason !== 'timeout') return

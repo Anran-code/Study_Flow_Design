@@ -1,0 +1,46 @@
+
+== 0. health ==
+  PASS  backend live
+  PASS  database ready
+
+== 1. auth + CSRF ==
+  PASS  yong logged in with csrf
+  PASS  write with bad CSRF is rejected
+  PASS  session survives rejected CSRF request
+
+== 2. requirements ==
+  PASS  create ORIGINAL requirement
+  PASS  new requirement starts unconfirmed
+  PASS  ORIGINAL without origin rejected
+  PASS  create USER_SUPPLEMENT requirement
+  PASS  manager confirms requirement
+  PASS  requirements re-read from database
+
+== 3. tasks + dependency guards ==
+  PASS  create task
+  PASS  create task with valid dependency
+  PASS  cycle A->B->A rejected
+  PASS  self dependency rejected
+  PASS  non-member workspace returns 404 not data
+  PASS  planning-relevant edit bumps input_version
+
+== 4. task state machine ==
+  PASS  TODO -> DONE rejected
+  PASS  successor cannot advance while predecessor unfinished
+  PASS  manager accepts task REVIEW -> DONE
+  PASS  reopen without reason rejected
+
+== 5. member permissions ==
+  PASS  member cannot accept a task
+
+== 6. evidence + coverage ==
+  PASS  create evidence
+  PASS  linked but unverified evidence is UNVERIFIED
+  PASS  requirement without evidence is MISSING
+  PASS  verified evidence becomes COVERED
+  PASS  coverage summary counts add up
+
+== 7. existing confirmation still works ==
+  PASS  plan history readable
+
+28/28 checks passed, 0 failed

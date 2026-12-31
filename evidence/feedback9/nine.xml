@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="22" time="39.610" timestamp="2026-12-31T00:05:34.600918+08:00">
+    <testcase classname="tests.integration.test_compact_schema" name="test_migrate_all_legacy_records" time="1.462" />
+    <testcase classname="tests.integration.test_compact_schema" name="test_upgrade_is_atomic_on_inconsistent_ledger" time="1.025" />
+    <testcase classname="tests.integration.test_compact_schema" name="test_data_scope_and_history" time="0.821" />
+    <testcase classname="tests.integration.test_compact_schema" name="test_queued_replan_survives_upgrade" time="2.112" />
+    <testcase classname="tests.integration.test_feedback" name="test_only_own_preferences_and_withdrawal" time="3.295" />
+    <testcase classname="tests.integration.test_feedback" name="test_report_invalidates_saved_and_queued_draft" time="4.840" />
+    <testcase classname="tests.integration.test_feedback" name="test_done_and_rework_impact_without_republishing" time="2.282" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-I-work0]" time="5.123" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-II-work1]" time="5.334" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[SAD-III-work2]" time="4.995" />
+    <testcase classname="tests.integration.test_feedback" name="test_course_chain[CST3492-B-work3]" time="5.376" />
+    <testcase classname="tests.integration.test_feedback" name="test_leave_drops_preference_and_membership_access" time="1.972" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[IN_PROGRESS-HANDOFF_UNKNOWN-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[IN_PROGRESS-HANDOFF_UNKNOWN-CP_SAT]" time="0.579" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[REVIEW-REVIEW_OVERDUE-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_time_crosses_handoff_between_draft_and_confirmation[REVIEW-REVIEW_OVERDUE-CP_SAT]" time="0.005" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[False-0-10-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[False-0-10-CP_SAT]" time="0.002" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-15-9.75-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-15-9.75-CP_SAT]" time="0.002" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-90-10-LIGHTWEIGHT]" time="0.001" />
+    <testcase classname="tests.solver.test_handoff_limits" name="test_advance_rule_is_independent_of_solver[True-90-10-CP_SAT]" time="0.002" />
+  </testsuite>
+</testsuites>

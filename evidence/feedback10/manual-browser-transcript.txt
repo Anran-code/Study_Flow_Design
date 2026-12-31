@@ -1,0 +1,43 @@
+答辩后改进 #10　开发期浏览器实测记录（人工整理的命令输出，非原始日志）
+日期：2026-12-31（Asia/Shanghai）
+环境：Chromium + Playwright，1366×950，Asia/Shanghai；隔离 API（8014）与 Vite（5176）；独立测试库 studyflow_feedback10_test。
+
+1) feedback10_pref_test.cjs（偏好保存/重载/提前意愿/双窗口/撤回）
+PASS save PREFER window
+PASS persisted after reload
+PASS allowEarlier + noticeMinutes saved
+PASS two windows saved
+PASS withdraw
+PASS withdrawn persisted
+ERRORS none
+exit: 0
+截图：screenshots/01_preferences_initial.png、02_preferences_saved.png、03_preferences_earlier.png、
+      04_preferences_two_windows.png、05_preferences_withdrawn.png
+
+2) feedback10_progress_test.cjs（本人补报 + 组长影响视图）
+PASS member progress report + impact panel
+PASS leader sees progress impact
+exit: 0
+截图：screenshots/06_tasks_in_progress.png、07_tasks_progress_saved.png、08_tasks_leader_impact.png
+
+3) feedback10_stale_test.cjs（并发冲突的首次探索与修正）
+首次尝试用组长“标记阻塞”抬高 inputVersion，测试等待“作业输入已变化”超时，exit 1。
+查 backend/app/collaboration.py：set_task_blocked 只更新 blocked/blocked_reason，不递增 assignment.input_version；
+这是服务端既有行为，不是界面保存错误。随后清理测试数据，改用会递增 input_version 的“新增任务”，补充测试约定：
+- 测试先让成员打开偏好页并保留 1 条未保存的草稿；
+- 另一窗口组长新增任务，输入版本递增；
+- 成员保存返回 409 STALE_INPUT，页面提示“作业输入已变化”，保留 1 条草稿；
+- 点击“刷新最新版本”，草稿仍在；再次保存成功；
+- 随后撤回偏好；测试用任务从测试库清理。
+
+修正后结果：
+other writer bumped inputVersion by creating a task
+PASS STALE_INPUT keeps draft and shows refresh action
+PASS resubmit after refresh saved
+cleanup done (preference withdrawn)
+exit: 0
+截图：screenshots/09_preferences_stale.png
+
+4) 可复测脚本 scripts/verify_feedback10.cjs
+在全新 seed_demo 库 studyflow_feedback10_verify2 上完整运行，覆盖上述检查并改为自动新增任务触发版本冲突。
+原始输出见 verify_feedback10.log（7 项 PASS + 总结行）；截图见 screenshots/10–15。

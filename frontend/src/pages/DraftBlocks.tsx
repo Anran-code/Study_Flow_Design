@@ -3,6 +3,8 @@ import { formatShanghai } from '../lib/time'
 
 export type Block = Interval & { taskId: string; personId: string }
 export interface PlanDiff {
+  adjustTaskIds?: string[]
+  preferenceSummary?: { participants: number; allMet: boolean; unmetKinds?: ('PREFER' | 'AVOID')[] }
   changes: Array<{ taskId: string; before: Block | null; after: Block }>
   removed?: Block[]
   movedTaskCount: number

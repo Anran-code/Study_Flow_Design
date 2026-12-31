@@ -1,4 +1,6 @@
+import { api } from '../api/client'
 import { useState, type FormEvent } from 'react'
+import { Sparkles, WandSparkles } from 'lucide-react'
 import type { Interval } from '../api/types'
 import { violationLabel } from '../lib/planning'
 import { formatShanghai, toShanghaiInput } from '../lib/time'
@@ -11,7 +13,7 @@ function explain(run: Run) {
   const outcome = run.outcome
   if (outcome?.kind === 'NEEDS_INPUT') {
     const codes = new Set(outcome.violations?.map((v) => v.code))
-    if (outcome.reason === 'FIXED_CONFLICT' || !codes.size) codes.add(outcome.reason ?? '')
+    if (outcome.reason === 'FIXED_CONFLICT' || outcome.reason === 'LOCAL_SCOPE' || !codes.size) codes.add(outcome.reason ?? '')
     return [...codes].map(violationLabel).join('。')
   }
   if (outcome?.kind === 'NOT_FOUND') return '搜索预算内未找到方案，可以更换算法或调整时间范围。'
@@ -34,11 +36,40 @@ const modelReasons: Record<string, string> = {
   RATE_LIMITED: '模型服务繁忙',
   INVALID_MODEL_OUTPUT: '未能从模型回复中识别有效偏好',
   PROVIDER_ERROR: '模型服务暂不可用',
+  NO_MOVABLE_TASKS: '所有任务的安排都已固定',
+  AI_TASK_LIMIT: '可调整任务超过 12 项',
+  NO_CANDIDATES: '部分任务没有可选时段',
+  AI_SLOT_CONFLICT: 'AI 选择的时段违反任务依赖或存在冲突',
+}
+
+function slotFailure(reason: string) {
+  return reason === 'INVALID_MODEL_OUTPUT' ? 'AI 返回的时段编号不完整或无效'
+    : modelReasons[reason] ?? 'AI 未能生成可用方案'
+}
+
+export function ScheduleSource({ reason, count }: { reason: string; count: number }) {
+  if (reason === 'LOCAL_PREFERENCE') return (
+    <div className="schedule-source" role="status">系统根据成员偏好调整了 AI 建议的时段，请在确认前核对变化。</div>
+  )
+  if (reason !== 'VALID_SCHEDULE') return (
+    <div className="schedule-source" role="status">
+      <b className="chip chip-pending">轻量排程</b>{slotFailure(reason)}，已自动改用轻量排程。请核对安排是否符合你的偏好。
+    </div>
+  )
+  return (
+    <div className="schedule-source" role="status">
+      <b className="chip chip-ok"><Sparkles />AI 智能排程</b>共 {count} 项安排，已通过时间、依赖与占用检查。请在确认前核对偏好。
+    </div>
+  )
 }
 
 function ModelResult({ run }: { run: Run }) {
   const model = run.diagnostics?.model
   if (!model || model.status === 'SKIPPED' || model.reasonCode === 'STRUCTURED_PREFERENCE') return null
+  if (run.diagnostics?.algorithm) {
+    if (run.proposalId || model.status === 'OK') return null
+    return <p className="alert alert-warn" role="status">{slotFailure(model.reasonCode)}，已尝试轻量排程。</p>
+  }
   const choice = run.diagnostics?.preference === 'KEEP_CURRENT' ? '尽量保留原安排' : '尽早完成'
   if (model.status === 'OK') return <p role="status">AI 识别的偏好为“{choice}”。</p>
   return (
@@ -53,12 +84,20 @@ interface Props {
   revisionId: string | null
   boundary?: Interval
   deadline: string
+  titles: Map<string, string>
+  inputVersion: number | undefined
   disabled: boolean
-  onReady: () => void
+  onReady: (id: string) => void
 }
 
-export function Reschedule({ url, revisionId, boundary, deadline, disabled, onReady }: Props) {
+export function Reschedule({ url, revisionId, boundary, deadline, titles, inputVersion, disabled, onReady }: Props) {
   const { busy, pending, run, error, send, dismiss } = usePlanningRun(url, onReady)
+  const [smart, setSmart] = useState(false)
+  const taskIds = Array.from(titles.keys()).sort()
+  const [intent, setIntent] = useState({ text: '', ids: taskIds, version: inputVersion })
+  // An automatic refresh must not silently rebind numbers already in the text.
+  const changed = !!intent.text.trim() && (intent.version !== inputVersion || intent.ids.length !== taskIds.length ||
+    intent.ids.some((id, index) => id !== taskIds[index]))
   const [invalid, setInvalid] = useState('')
   const waiting = !!pending && !busy && (!!error || 'body' in pending)
   const active = waiting ? null : pending
@@ -69,18 +108,19 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || disabled || busy) return
+    if (pending || disabled || busy || (smart && changed)) return
     const form = new FormData(event.currentTarget)
+    const adjustTaskIds = form.getAll('adjustTask').map(String)
     const startAt = form.get('start') + '+08:00'
     const endAt = form.get('end') + '+08:00'
     if (Date.parse(endAt) <= Math.max(Date.now(), Date.parse(startAt))) {
       setInvalid(violationLabel('INVALID_BOUNDARY'))
       return
     }
-    const ai = form.get('preference') === 'AI'
-    const intentText = ai ? String(form.get('intent')).trim() : ''
+    const ai = smart || form.get('preference') === 'AI'
+    const intentText = smart ? intent.text.trim() : ai ? String(form.get('intent')).trim() : ''
     if (ai && !intentText) {
-      setInvalid('请简述排程偏好，或选择下拉菜单中的固定偏好。')
+      setInvalid('请简述你的排程偏好。')
       return
     }
     setInvalid('')
@@ -89,20 +129,27 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
       operation: revisionId ? 'REPLAN' : 'GENERATE',
       basePlanRevisionId: revisionId,
       planningBoundary: { startAt, endAt, source: 'USER_LIMIT' },
-      algorithm: String(form.get('algorithm')),
+      algorithm: smart ? 'AI' : String(form.get('algorithm')),
       preference: ai ? null : String(form.get('preference')),
       assistantEnabled: ai,
       intentText,
+      ...(revisionId && adjustTaskIds.length > 0 && { adjustTaskIds, expectedInputVersion: inputVersion }),
+      ...(smart && { expectedTaskIds: intent.ids, expectedInputVersion: intent.version }),
     } })
   }
 
   return (
     <section className="card planner">
-      <h2>{revisionId ? '重新排程' : '首次排程'}</h2>
-      <p className="muted">
-        {revisionId ? '以当前正式版本为基础，生成后可逐项对比。' : '按最新任务和成员可用时间生成草案。'}
-        自动排程从提交起预留 5 分钟供计算和确认，已有固定时段不变。时间均为北京时间。
-      </p>
+      <div className="between">
+        <h2><WandSparkles />{revisionId ? '重新排程' : '首次排程'}</h2>
+        <div className="schedule-modes" role="group" aria-label="排程方式">
+          <button type="button" aria-pressed={!smart} disabled={disabled || !!pending || busy}
+            onClick={() => { setSmart(false); setInvalid('') }}>常规排程</button>
+          <button type="button" aria-pressed={smart} disabled={disabled || !!pending || busy}
+            onClick={() => { setSmart(true); setInvalid('') }}><Sparkles />AI 智能排程</button>
+        </div>
+      </div>
+      <p className="muted">北京时间 · 预留 5 分钟计算和确认。{revisionId ? '保留固定时段，确认前原计划继续生效。' : '生成后可先查看，再确认生效。'}</p>
       <form onSubmit={submit}>
         <fieldset className="form-row" disabled={disabled || !!pending || busy}>
           <label>
@@ -113,29 +160,69 @@ export function Reschedule({ url, revisionId, boundary, deadline, disabled, onRe
             结束时间
             <input required type="datetime-local" step="1" name="end" defaultValue={end ? toShanghaiInput(end) : ''} />
           </label>
-          <label>
-            排程算法
-            <select name="algorithm" required defaultValue="">
-              <option value="" disabled>请选择算法</option>
-              <option value="LIGHTWEIGHT">轻量排程</option>
-              <option value="CP_SAT">CP-SAT</option>
-            </select>
-          </label>
-          <Preference replan={!!revisionId} />
-          <button className="primary">{active ? '排程中…' : '生成新草案'}</button>
+          {revisionId && <details className="schedule-prompt" key={revisionId}>
+            <summary>局部重排（可选）</summary>
+            <small>勾选进度有变化的任务，只调整它们和后续任务中尚未开始的部分。其余安排保持原样。不勾选时重排全部未开始的任务。</small>
+            <div className="row">
+              {taskIds.map((id, i) => <label key={id} className="checkbox">
+                <input type="checkbox" name="adjustTask" value={id} />T{i + 1} {titles.get(id)}
+              </label>)}
+            </div>
+          </details>}
+          {smart ? (
+            <div className="schedule-prompt">
+              <label>希望怎样安排任务？
+                <textarea name="intent" rows={2} value={intent.text} readOnly={changed}
+                  onChange={e => setIntent({ text: e.target.value, ids: taskIds, version: inputVersion })}
+                  required maxLength={2000} placeholder="例如，尽量下午做，整理记录和绘图之间留一天讨论，周五前完成。" />
+              </label>
+              {changed && <div role="alert" className="alert alert-warn">
+                作业要求或任务已更新，原名称或编号可能已变化。请核对后重新填写。
+                <button type="button" onClick={() => setIntent({ text: '', ids: taskIds, version: inputVersion })}>清空旧偏好</button>
+              </div>}
+              {titles.size > 0 && <div className="row">
+                <small>点选任务插入编号。重名、纯数字或短名称请用编号区分。</small>
+                {taskIds.map((id, i) => {
+                  const text = (intent.text + ' T' + (i + 1) + ' ').trimStart()
+                  return (
+                    <button key={id} type="button" disabled={changed || text.length > 2000}
+                      onClick={() => setIntent({ text, ids: taskIds, version: inputVersion })}>
+                      <b>T{i + 1}</b>{titles.get(id)}
+                    </button>
+                  )
+                })}
+              </div>}
+              <small>模型会收到你的描述、任务及成员编号、工时、依赖和候选时段。请勿填写隐私信息。超过 12 项可调整任务或 AI 不可用时，自动改用轻量排程。</small>
+            </div>
+          ) : <>
+            <label>
+              排程算法
+              <select name="algorithm" required defaultValue="LIGHTWEIGHT">
+                <option value="LIGHTWEIGHT">轻量排程</option>
+                <option value="CP_SAT">CP-SAT</option>
+              </select>
+            </label>
+            <Preference replan={!!revisionId} />
+          </>}
+          <button className="primary" disabled={smart && changed}>{active ? '排程中…' : smart ? '生成 AI 草案' : '生成新草案'}</button>
         </fieldset>
       </form>
       {invalid && <p className="alert alert-error" role="alert">{invalid}</p>}
       {active && <p role="status">{'body' in active ? '正在提交…' : run?.status === 'RUNNING' ? '正在计算任务安排…' : '已受理，正在等待排程结果…'}</p>}
+      {pending && 'runId' in pending && <button type="button" onClick={async()=>{
+        try{await api.post(url+'/'+pending.runId+'/cancel')}
+        catch{alert('运行状态已变化或网络异常，请核对最新结果。')}
+        if(waiting) void send(pending)
+      }}>取消排程</button>}
       {waiting && pending ? (
         <div className="alert alert-warn" role="alert">
           {error || '上一次排程的结果尚未核实。请用原请求继续。'}
           {'body' in pending && (
             <div>
-              {pending.body.algorithm === 'LIGHTWEIGHT' ? '轻量排程' : 'CP-SAT'} ·{' '}
+              {pending.body.algorithm === 'AI' ? 'AI 智能排程' : pending.body.algorithm === 'LIGHTWEIGHT' ? '轻量排程' : 'CP-SAT'} ·{' '}
               {formatShanghai(pending.body.planningBoundary.startAt, true, true)} –{' '}
               {formatShanghai(pending.body.planningBoundary.endAt, true, true)}
-              {pending.body.assistantEnabled && ' · 已选择 AI 解析偏好'}
+              {pending.body.algorithm !== 'AI' && pending.body.assistantEnabled && ' · 已选择 AI 解析偏好'}
             </div>
           )}
           <div className="actions">

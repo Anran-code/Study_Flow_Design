@@ -259,6 +259,8 @@ async function main() {
   )
   await sleep(3000)
   console.log(`浏览器登录后路径: ${await evalJs(cdp, 'location.pathname')}`)
+  await evalJs(cdp, `document.querySelector('nav a[href="/availability"]').click(); true`)
+  await sleep(1200)
   const initial = await getAvail()
   console.log(`初始版本 v${initial.availabilityVersion}\n`)
 
@@ -310,7 +312,7 @@ async function main() {
     })()`,
   )
   check('核对前 A 的保存按钮被禁用', saveState && saveState.disabled === true, saveState)
-  const row1 = await evalJs(cdp, `(() => { const tr=[...document.querySelectorAll('tr')].find(t=>t.textContent.includes(${JSON.stringify(day1)})); return tr ? tr.innerText : '' })()`)
+  const row1 = await evalJs(cdp, `(() => { const column=[...document.querySelectorAll('[data-date]')].find(el=>el.dataset.date===${JSON.stringify(day1)}); return column?.innerText ?? '' })()`)
   check('A 看到该日已是最新状态（明确无空）', row1.includes('明确无空'), row1)
   const stillB1 = await getAvail()
   check('核对前 B 的「明确无空」未被覆盖', windowsOn(stillB1, day1).length === 0, { windows: windowsOn(stillB1, day1) })
@@ -532,7 +534,7 @@ async function main() {
   )
   const newWeekRow = await evalJs(
     cdp,
-    `(() => { const tr=[...document.querySelectorAll('tr')].find(t=>t.textContent.includes(${JSON.stringify(weekAfter)})); return tr ? tr.innerText : '' })()`,
+    `(() => { const column=[...document.querySelectorAll('[data-date]')].find(el=>el.dataset.date===${JSON.stringify(weekAfter)}); return column?.innerText ?? '' })()`,
   )
   check('保存后的周表该日显示「明确无空」', newWeekRow.includes('明确无空'), newWeekRow)
 
@@ -601,7 +603,7 @@ async function main() {
       const retry = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '重试刷新');
       return {
         hasHeading: document.body.innerText.includes('我的可用时间'),
-        hasEditor: document.body.innerText.includes('只改单日') && document.body.innerText.includes('填写本周可用时间'),
+        hasEditor: document.body.innerText.includes('只改单日') && Boolean(document.querySelector('.week-grid .slot')),
         checked: cb ? cb.checked : null,
         gridPressed: grid ? grid.getAttribute('aria-pressed') : null,
         dateValue: dateSel ? dateSel.value : null,

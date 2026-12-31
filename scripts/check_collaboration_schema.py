@@ -48,22 +48,27 @@ def main():
                 c.execute((folder / name).read_text(encoding='utf-8'))
                 c.execute('INSERT INTO schema_migration VALUES (%s)', (name,))
         seed('Isolated-contract-check-only')
+        applied = []
         if ref:
             with transaction() as c:
                 for migration in migrations:
                     c.execute(subprocess.check_output(['git','show',ref+':'+migration]).decode('utf-8'))
-            applied = [Path(p).name for p in migrations]
-        else:
-            migrate()
-            migrate()  # A second startup must skip both 004 files.
-            applied = [p.name for p in sorted(folder.glob('*.sql')) if p.name not in PLANNING_BASE]
-            with transaction() as c:
-                names = {row['name'] for row in c.execute('SELECT name FROM schema_migration')}
-                assert names == set(PLANNING_BASE + applied)
-                assert {'004_fix_cycle_guard.sql', '004_planning.sql'} <= names
+                    applied.append(Path(migration).name)
+                    c.execute('INSERT INTO schema_migration VALUES (%s)', (applied[-1],))
+                # Exercise historical writers before upgrading the populated schema.
+                c.execute("INSERT INTO requirement(id,assignment_id,text,source) VALUES('req','group-a-assignment','test requirement','USER_SUPPLEMENT')")
+                c.execute("INSERT INTO task_requirement VALUES('group-a-task','req','group-a-assignment')")
+        migrate()
+        migrate()  # A second startup must skip both 004 files.
+        applied += [p.name for p in sorted(folder.glob('*.sql')) if p.name not in PLANNING_BASE + applied]
         with transaction() as c:
-            c.execute("INSERT INTO requirement(id,assignment_id,text,source) VALUES('req','group-a-assignment','test requirement','USER_SUPPLEMENT')")
-            c.execute("INSERT INTO task_requirement VALUES('group-a-task','req','group-a-assignment')")
+            names = {row['name'] for row in c.execute('SELECT name FROM schema_migration')}
+            assert names == set(PLANNING_BASE + applied)
+            assert {'004_fix_cycle_guard.sql', '004_planning.sql'} <= names
+            if not ref:
+                c.execute("INSERT INTO requirement(id,assignment_id,text,source) VALUES('req','group-a-assignment','test requirement','USER_SUPPLEMENT')")
+                c.execute("UPDATE task SET requirement_ids=ARRAY['req'] WHERE id='group-a-task'")
+            assert c.execute("SELECT requirement_ids FROM task WHERE id='group-a-task'").fetchone()['requirement_ids'] == ['req']
             boundary=c.execute("SELECT boundary FROM proposal WHERE id='group-a-proposal'").fetchone()['boundary']
         def generate(key):
             service.create('yong','group-a','group-a-assignment',PlanningRequest(clientRequestId=key,planningBoundary=boundary,algorithm='LIGHTWEIGHT'))

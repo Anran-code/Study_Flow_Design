@@ -5,7 +5,13 @@ flowchart TB
     Router --> Collab["collaboration · 要求与任务"]
     Router --> Cal["availability · 预览与保存"]
     Router --> Plan["plans.confirm · 正式生效"]
-    Plan --> Valid["validation · 候选硬约束"]
+    Router --> Queue["planning.service · 受理与查询"]
+    Queue --> Tx
+    Worker["planning.worker · 领取与计算"] --> Tx
+    Worker --> Solver["scheduling.solver · 求解"]
+    Solver --> Rules["scheduling.rules · 共享硬约束"]
+    Plan --> Valid["validation · 读取当前状态"]
+    Valid --> Rules
     Sec --> Tx["db.transaction · psycopg"]
     Collab --> Tx
     Cal --> Tx

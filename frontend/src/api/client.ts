@@ -34,6 +34,17 @@ export type ApiErrorCode =
   | 'PLANNING_RETRYABLE'
   | 'REQUEST_ID_REUSED'
   | 'PLANNING_ALREADY_ACTIVE'
+  | 'TASK_LIST_CHANGED'
+  | 'STALE_INPUT'
+  | 'NOT_IN_PROGRESS'
+  | 'HANDOFF_TOO_EARLY'
+  | 'HANDOFF_UNKNOWN'
+  | 'HANDOFF_DELAYED'
+  | 'HANDOFF_UNSCHEDULED'
+  | 'REVIEW_OVERDUE'
+  | 'REWORK_CHECK'
+  | 'ADVANCE_RESTRICTED'
+  | 'LOCAL_SCOPE'
   | 'AVAILABILITY_VERSION_CONFLICT'
   | 'INVALID_AVAILABILITY'
   | 'INVALID_PREVIEW_RANGE'
@@ -49,6 +60,12 @@ export type ApiErrorCode =
   | 'TASK_BLOCKED'
   | 'REOPEN_REASON_REQUIRED'
   | 'TASK_HAS_DEPENDENTS'
+  | 'INVALID_ASSIGNMENT'
+  | 'GROUP_NAME_REQUIRED'
+  | 'ALREADY_MEMBER'
+  | 'ALREADY_INVITED'
+  | 'ACCOUNT_NOT_FOUND'
+  | 'TASK_HAS_HISTORY'
   | 'UNKNOWN'
 
 export class ApiError extends Error {
@@ -73,12 +90,21 @@ export class ApiError extends Error {
   }
 }
 
-let csrfToken: string | null = null
+let slot = sessionStorage.getItem('sf.slot')
+let csrfToken = slot && sessionStorage.getItem('sf.csrf')
 /** Notified when the server says the session is gone, so the app can route to login. */
 let onUnauthenticated: (() => void) | null = null
 
-export function setCsrfToken(token: string | null): void {
+export function setCsrfToken(token: string | null, id?: string): void {
+  slot = id || null
   csrfToken = token
+  if (slot && token) {
+    sessionStorage.setItem('sf.slot', slot)
+    sessionStorage.setItem('sf.csrf', token)
+  } else {
+    sessionStorage.removeItem('sf.slot')
+    sessionStorage.removeItem('sf.csrf')
+  }
 }
 
 export function getCsrfToken(): string | null {
@@ -91,6 +117,7 @@ export function setUnauthenticatedHandler(handler: (() => void) | null): void {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
+  binary?: boolean
   body?: unknown
   /** Extra headers, e.g. Idempotency-Key for plan confirmation. */
   headers?: Record<string, string>
@@ -102,13 +129,18 @@ interface RequestOptions {
  * The backend's login route checks Origin instead (see backend/app/main.py);
  * requiring a token here would make login impossible.
  */
-const CSRF_EXEMPT = new Set(['/api/auth/login'])
+const CSRF_EXEMPT = new Set(['/api/auth/login','/api/auth/register','/api/auth/recover'])
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
 
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const identity = slot
+  if (path === '/api/auth/login') headers['X-StudyFlow-Tab'] = '1'
+  else if (identity) headers['X-StudyFlow-Slot'] = identity
+  if (options.body instanceof Blob) headers['Content-Type'] = 'application/octet-stream'
+  else if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.binary) headers.Accept = 'application/octet-stream'
   if (method !== 'GET' && !CSRF_EXEMPT.has(path)) {
     if (!csrfToken) throw new ApiError(403, { error: { code: 'CSRF_FAILED' } })
     headers['X-CSRF-Token'] = csrfToken
@@ -120,7 +152,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       method,
       headers,
       credentials: 'same-origin',
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     })
   } catch (cause) {
@@ -129,8 +161,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(0)
   }
 
+  if (identity !== slot) throw new DOMException('Session changed','AbortError')
   if (response.status === 204) return undefined as T
 
+  if (response.ok && options.binary) return await response.blob() as T
   const text = await response.text()
   let parsed: unknown = null
   if (text) {
@@ -149,6 +183,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
+  download: (path: string) => request<Blob>(path, { binary: true }),
   get: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'GET' }),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>

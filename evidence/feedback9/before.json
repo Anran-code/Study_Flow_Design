@@ -1,0 +1,667 @@
+[
+  {
+    "input": {
+      "now": "2026-10-26T09:25:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "DONE"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "KEEP_CURRENT",
+    "result": {
+      "kind": "FEASIBLE",
+      "candidateBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A",
+          "fixed": true
+        },
+        {
+          "taskId": "Y",
+          "personId": "B",
+          "startAt": "2026-10-26T02:00:00+00:00",
+          "endAt": "2026-10-26T03:00:00+00:00"
+        }
+      ],
+      "diff": {
+        "changes": [],
+        "removed": [],
+        "movedTaskCount": 0,
+        "totalShiftSeconds": 0
+      }
+    }
+  },
+  {
+    "input": {
+      "now": "2026-10-26T09:25:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "DONE"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "EARLY_FINISH",
+    "result": {
+      "kind": "FEASIBLE",
+      "candidateBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A",
+          "fixed": true
+        },
+        {
+          "taskId": "Y",
+          "personId": "B",
+          "startAt": "2026-10-26T01:30:00+00:00",
+          "endAt": "2026-10-26T02:30:00+00:00"
+        }
+      ],
+      "diff": {
+        "changes": [
+          {
+            "taskId": "Y",
+            "before": {
+              "startAt": "2026-10-26T10:00:00+08:00",
+              "endAt": "2026-10-26T11:00:00+08:00",
+              "taskId": "Y",
+              "personId": "B"
+            },
+            "after": {
+              "taskId": "Y",
+              "personId": "B",
+              "startAt": "2026-10-26T01:30:00+00:00",
+              "endAt": "2026-10-26T02:30:00+00:00"
+            }
+          }
+        ],
+        "removed": [],
+        "movedTaskCount": 1,
+        "totalShiftSeconds": 1800
+      }
+    }
+  },
+  {
+    "input": {
+      "now": "2026-10-26T09:25:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "REVIEW"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "EARLY_FINISH",
+    "result": {
+      "kind": "FEASIBLE",
+      "candidateBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A",
+          "fixed": true
+        },
+        {
+          "taskId": "Y",
+          "personId": "B",
+          "startAt": "2026-10-26T02:00:00+00:00",
+          "endAt": "2026-10-26T03:00:00+00:00"
+        }
+      ],
+      "diff": {
+        "changes": [],
+        "removed": [],
+        "movedTaskCount": 0,
+        "totalShiftSeconds": 0
+      }
+    }
+  },
+  {
+    "input": {
+      "now": "2026-10-26T10:10:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "IN_PROGRESS"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "KEEP_CURRENT",
+    "result": {
+      "kind": "FEASIBLE",
+      "candidateBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A",
+          "fixed": true
+        },
+        {
+          "taskId": "Y",
+          "personId": "B",
+          "startAt": "2026-10-26T02:15:00+00:00",
+          "endAt": "2026-10-26T03:15:00+00:00"
+        }
+      ],
+      "diff": {
+        "changes": [
+          {
+            "taskId": "Y",
+            "before": {
+              "startAt": "2026-10-26T10:00:00+08:00",
+              "endAt": "2026-10-26T11:00:00+08:00",
+              "taskId": "Y",
+              "personId": "B"
+            },
+            "after": {
+              "taskId": "Y",
+              "personId": "B",
+              "startAt": "2026-10-26T02:15:00+00:00",
+              "endAt": "2026-10-26T03:15:00+00:00"
+            }
+          }
+        ],
+        "removed": [],
+        "movedTaskCount": 1,
+        "totalShiftSeconds": 900
+      }
+    }
+  },
+  {
+    "input": {
+      "now": "2026-10-26T10:40:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "DONE"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "KEEP_CURRENT",
+    "result": {
+      "kind": "FEASIBLE",
+      "candidateBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A",
+          "fixed": true
+        },
+        {
+          "taskId": "Y",
+          "personId": "B",
+          "startAt": "2026-10-26T02:45:00+00:00",
+          "endAt": "2026-10-26T03:45:00+00:00"
+        }
+      ],
+      "diff": {
+        "changes": [
+          {
+            "taskId": "Y",
+            "before": {
+              "startAt": "2026-10-26T10:00:00+08:00",
+              "endAt": "2026-10-26T11:00:00+08:00",
+              "taskId": "Y",
+              "personId": "B"
+            },
+            "after": {
+              "taskId": "Y",
+              "personId": "B",
+              "startAt": "2026-10-26T02:45:00+00:00",
+              "endAt": "2026-10-26T03:45:00+00:00"
+            }
+          }
+        ],
+        "removed": [],
+        "movedTaskCount": 1,
+        "totalShiftSeconds": 2700
+      }
+    }
+  },
+  {
+    "input": {
+      "now": "2026-10-26T10:40:00+08:00",
+      "boundary": {
+        "startAt": "2026-10-26T09:00:00+08:00",
+        "endAt": "2026-10-26T13:00:00+08:00",
+        "source": "USER_LIMIT"
+      },
+      "tasks": [
+        {
+          "id": "X",
+          "person_id": "A",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T13:00:00+08:00",
+          "predecessors": [],
+          "state": "DONE"
+        },
+        {
+          "id": "Y",
+          "person_id": "B",
+          "duration_seconds": 3600,
+          "deadline": "2026-10-26T11:30:00+08:00",
+          "predecessors": [
+            "X"
+          ],
+          "state": "TODO"
+        }
+      ],
+      "calendars": {
+        "A": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        },
+        "B": {
+          "version": 1,
+          "windows": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ],
+          "coverage": [
+            {
+              "startAt": "2026-10-26T09:00:00+08:00",
+              "endAt": "2026-10-26T13:00:00+08:00"
+            }
+          ]
+        }
+      },
+      "busy": [],
+      "oldBlocks": [
+        {
+          "startAt": "2026-10-26T09:00:00+08:00",
+          "endAt": "2026-10-26T10:00:00+08:00",
+          "taskId": "X",
+          "personId": "A"
+        },
+        {
+          "startAt": "2026-10-26T10:00:00+08:00",
+          "endAt": "2026-10-26T11:00:00+08:00",
+          "taskId": "Y",
+          "personId": "B"
+        }
+      ],
+      "keepTaskIds": [],
+      "scheduleRemaining": true
+    },
+    "preference": "KEEP_CURRENT",
+    "result": {
+      "kind": "INFEASIBLE",
+      "proof": {
+        "type": "EARLIEST_COMPLETION_BOUND",
+        "taskIds": [
+          "Y"
+        ],
+        "earliestStart": "2026-10-26T02:45:00+00:00",
+        "durationSeconds": 3600,
+        "possibleWindows": [
+          [
+            1792982700,
+            1792985400
+          ]
+        ]
+      }
+    }
+  }
+]

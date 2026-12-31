@@ -32,11 +32,27 @@ async def db_error(request,exc):
         return error(request,'PLANNING_RETRYABLE',503)
     return error(request,'CONFIRMATION_RETRYABLE',503)
 
+def cookie_name(request):
+    slot = request.headers.get('X-StudyFlow-Slot')
+    if not slot:
+        return 'studyflow_session'
+    if len(slot)!=32 or not slot.isascii() or not slot.isalnum():
+        raise DomainError('UNAUTHENTICATED',401)
+    return 'studyflow_session_'+slot
+
 def actor(request:Request):
-    with transaction() as c:return session_actor(c,request.cookies.get('studyflow_session'),request.headers.get('X-CSRF-Token'),request.method not in ('GET','HEAD','OPTIONS'))
+    with transaction() as c:return session_actor(c,request.cookies.get(cookie_name(request)),request.headers.get('X-CSRF-Token'),request.method not in ('GET','HEAD','OPTIONS'))
 
 from .planning.routes import router as planning_router
+from .workbench import router as workbench_router
 app.include_router(planning_router(actor))
+app.include_router(workbench_router(actor))
+from .evidence_files import router as files_router
+app.include_router(files_router(actor))
+from .handoff import router as handoff_router
+app.include_router(handoff_router(actor))
+from .feedback import router as feedback_router
+app.include_router(feedback_router(actor))
 
 @app.get('/health/live')
 def live():return {'status':'ok'}
@@ -50,16 +66,17 @@ def login(body:Login,request:Request,response:Response):
     origin=request.headers.get('origin')
     if origin and origin!=str(request.base_url).rstrip('/'):raise DomainError('CSRF_FAILED',403)
     with transaction() as c:
-        p=c.execute('SELECT * FROM person WHERE login=%s',(body.login,)).fetchone()
+        p=c.execute('SELECT id,password_hash FROM person WHERE login=%s FOR SHARE',(body.login,)).fetchone()
         if not p or not password_valid(body.password,p['password_hash']):raise DomainError('INVALID_CREDENTIALS',401)
         token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(32)
         c.execute('INSERT INTO session VALUES(%s,%s,%s,%s)',(token_hash(token),p['id'],csrf,datetime.now(timezone.utc)+timedelta(hours=8)))
-    response.set_cookie('studyflow_session',token,httponly=True,samesite='strict',secure=os.environ.get('STUDYFLOW_SECURE_COOKIES','true').lower()=='true',max_age=28800)
-    return {'personId':p['id'],'csrfToken':csrf}
+    slot = uuid.uuid4().hex if request.headers.get('X-StudyFlow-Tab')=='1' else ''
+    response.set_cookie('studyflow_session'+('_'+slot if slot else ''),token,httponly=True,samesite='strict',secure=os.environ.get('STUDYFLOW_SECURE_COOKIES','true').lower()=='true',max_age=28800)
+    return {'personId':p['id'],'csrfToken':csrf, **({'slot':slot} if slot else {})}
 @app.post('/api/auth/logout')
 def logout(request:Request,response:Response,user=Depends(actor)):
-    with transaction() as c:c.execute('DELETE FROM session WHERE token_hash=%s',(token_hash(request.cookies['studyflow_session']),))
-    response.delete_cookie('studyflow_session');return {'loggedOut':True}
+    with transaction() as c:c.execute('DELETE FROM session WHERE token_hash=%s',(token_hash(request.cookies[cookie_name(request)]),))
+    response.delete_cookie(cookie_name(request));return {'loggedOut':True}
 @app.get('/api/me')
 def me(user=Depends(actor)):
     with transaction() as c:return {'personId':user,'memberships':c.execute('SELECT workspace_id,role FROM membership WHERE person_id=%s',(user,)).fetchall()}
@@ -93,11 +110,11 @@ def get_plan(wid:str,aid:str,rid:str,user=Depends(actor)):
         a=scope(c,user,wid,aid)
         r=c.execute('SELECT * FROM revision WHERE id=%s AND assignment_id=%s',(rid,aid)).fetchone()
         if not r:raise DomainError('NOT_FOUND',404)
-        return {'revision':r,'current':a['current_revision_id']==rid,'blocks':c.execute('SELECT * FROM plan_slot WHERE revision_id=%s ORDER BY start_at',(rid,)).fetchall()}
+        return {'revision':r,'current':a['current_revision_id']==rid,'blocks':c.execute('SELECT id,revision_id,task_id,person_id,start_at,end_at FROM plan_slot WHERE revision_id=%s ORDER BY start_at',(rid,)).fetchall()}
 @app.get('/api/me/notifications')
 def notifications(user=Depends(actor)):
     with transaction() as c:
-        return c.execute('SELECT n.* FROM notification n JOIN revision r ON r.id=n.revision_id JOIN assignment a ON a.id=r.assignment_id JOIN membership m ON m.workspace_id=a.workspace_id AND m.person_id=n.person_id WHERE n.person_id=%s ORDER BY n.created_at DESC LIMIT 100',(user,)).fetchall()
+        return c.execute('SELECT n.*,a.id AS assignment_id,a.title,r.number FROM notification n JOIN revision r ON r.id=n.revision_id JOIN assignment a ON a.id=r.assignment_id JOIN membership m ON m.workspace_id=a.workspace_id AND m.person_id=n.person_id WHERE n.person_id=%s ORDER BY n.created_at DESC LIMIT 100',(user,)).fetchall()
 
 from .contracts import AvailabilityPreview
 @app.post('/api/me/availability/preview')
@@ -180,6 +197,8 @@ def list_evidence(wid:str,aid:str,user=Depends(actor)):
     with transaction() as c:return co.list_evidence(c,user,wid,aid)
 @app.post('/api/workspaces/{wid}/assignments/{aid}/evidence',status_code=201)
 def create_evidence(wid:str,aid:str,body:EvidenceCreate,user=Depends(actor)):
+    if body.kind != 'LINK' or not body.url.lower().startswith(('http://','https://')):
+        raise DomainError('INVALID_REQUEST',422)
     with transaction() as c:return co.create_evidence(c,user,wid,aid,body,str(uuid.uuid4()))
 @app.post('/api/workspaces/{wid}/assignments/{aid}/evidence/{eid}/verification')
 def verify_evidence(wid:str,aid:str,eid:str,body:EvidenceVerify,user=Depends(actor)):
@@ -191,3 +210,9 @@ def delete_evidence(wid:str,aid:str,eid:str,user=Depends(actor)):
 @app.get('/api/workspaces/{wid}/assignments/{aid}/coverage')
 def coverage(wid:str,aid:str,user=Depends(actor)):
     with transaction() as c:return co.coverage(c,user,wid,aid)
+
+from .collaboration_contracts import Replacement
+
+@app.patch('/api/workspaces/{wid}/assignments/{aid}/evidence/{eid}')
+def replace_evidence(wid:str,aid:str,eid:str,body:Replacement,user=Depends(actor)):
+    with transaction() as c:return co.replace_evidence(c,user,wid,aid,eid,body)

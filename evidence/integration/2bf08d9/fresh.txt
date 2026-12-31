@@ -1,0 +1,2 @@
+PASS fresh generation, lost POST response, same intent after navigation, one run and v1
+PASS normal replan, duration edit, AI fallback, GET retry, exact diff and v2

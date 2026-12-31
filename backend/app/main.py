@@ -66,7 +66,7 @@ def login(body:Login,request:Request,response:Response):
     origin=request.headers.get('origin')
     if origin and origin!=str(request.base_url).rstrip('/'):raise DomainError('CSRF_FAILED',403)
     with transaction() as c:
-        p=c.execute('SELECT * FROM person WHERE login=%s FOR SHARE',(body.login,)).fetchone()
+        p=c.execute('SELECT id,password_hash FROM person WHERE login=%s FOR SHARE',(body.login,)).fetchone()
         if not p or not password_valid(body.password,p['password_hash']):raise DomainError('INVALID_CREDENTIALS',401)
         token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(32)
         c.execute('INSERT INTO session VALUES(%s,%s,%s,%s)',(token_hash(token),p['id'],csrf,datetime.now(timezone.utc)+timedelta(hours=8)))
@@ -110,7 +110,7 @@ def get_plan(wid:str,aid:str,rid:str,user=Depends(actor)):
         a=scope(c,user,wid,aid)
         r=c.execute('SELECT * FROM revision WHERE id=%s AND assignment_id=%s',(rid,aid)).fetchone()
         if not r:raise DomainError('NOT_FOUND',404)
-        return {'revision':r,'current':a['current_revision_id']==rid,'blocks':c.execute('SELECT * FROM plan_slot WHERE revision_id=%s ORDER BY start_at',(rid,)).fetchall()}
+        return {'revision':r,'current':a['current_revision_id']==rid,'blocks':c.execute('SELECT id,revision_id,task_id,person_id,start_at,end_at FROM plan_slot WHERE revision_id=%s ORDER BY start_at',(rid,)).fetchall()}
 @app.get('/api/me/notifications')
 def notifications(user=Depends(actor)):
     with transaction() as c:

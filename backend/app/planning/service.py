@@ -164,18 +164,25 @@ def finish(run, result=None, error=None, diagnostics=None):
         if c.execute('SELECT clock_timestamp()>= %s AS expired',(r['deadline_at'],)).fetchone()['expired']:
             c.execute("UPDATE planning_run SET status='TIMED_OUT',finished_at=clock_timestamp() WHERE id=%s",(run['id'],))
             return run_view(c.execute('SELECT * FROM planning_run WHERE id=%s',(run['id'],)).fetchone())
-        pid = None
-        if not error and result['kind'] == 'FEASIBLE':
-            pid = str(uuid.uuid4())
-            c.execute('INSERT INTO proposal(id,assignment_id,basis_token,input_version,base_revision_id,calendar_versions,blocks,boundary) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',
-                      (pid,run['assignment_id'],run['basis_token'],basis['inputVersion'],basis['basePlanRevisionId'],
-                       Jsonb({p:x['version'] for p,x in basis['calendars'].items()}),Jsonb(result['candidateBlocks']),Jsonb(basis['boundary'])))
-        row = c.execute('UPDATE planning_run SET status=%s,outcome=%s,error=%s,diagnostics=%s,proposal_id=%s,finished_at=clock_timestamp() WHERE id=%s AND deadline_at>clock_timestamp() RETURNING *',
-                        ('FAILED' if error else 'COMPLETED',Jsonb(result) if not error else None,Jsonb(error) if error else None,Jsonb(diagnostics or {}),pid,run['id'])).fetchone()
-        if not row:
-            # Rolls back a draft inserted just as the deadline expired.
+        # Store the draft blocks once. The run projection adds them back for API clients.
+        outcome = {} if error else dict(result)
+        draft = outcome.get('kind') == 'FEASIBLE'
+        blocks = outcome.pop('candidateBlocks') if draft else None
+        versions = {p: x['version'] for p, x in basis['calendars'].items()}
+        saved = c.execute("""
+            UPDATE plan SET run_status=%s, outcome=%s, error=%s, diagnostics=%s,
+              proposal_id=%s, input_version=%s, base_revision_id=%s, calendar_versions=%s,
+              blocks=%s, boundary=%s, finished_at=clock_timestamp()
+            WHERE run_id=%s AND deadline_at>clock_timestamp() RETURNING run_id
+        """, ('FAILED' if error else 'COMPLETED', None if error else Jsonb(outcome),
+              Jsonb(error) if error else None, Jsonb(diagnostics or {}),
+              str(uuid.uuid4()) if draft else None, basis['inputVersion'] if draft else None,
+              basis['basePlanRevisionId'] if draft else None, Jsonb(versions) if draft else None,
+              Jsonb(blocks) if draft else None, Jsonb(basis['boundary']) if draft else None,
+              run['id'])).fetchone()
+        if not saved:
             raise DomainError('RUN_NOT_ACTIVE')
-        return run_view(row)
+        return run_view(c.execute('SELECT * FROM planning_run WHERE id=%s', (run['id'],)).fetchone())
 
 
 def proposal_view(c,p,assignment):

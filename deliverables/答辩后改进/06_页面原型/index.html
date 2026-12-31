@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyFlow · 答辩后改进页面原型（设计预览）</title>
+<style>
+:root{
+  --bg:#f5f7f9; --panel:#fff; --text:#192b38; --muted:#637582; --line:#e2e8ec;
+  --accent:#087965; --wash:#e5f6f0; --ink:#114e48; --blue:#365fbe;
+  --warn-bg:#fff3df; --warn-ink:#905411; --danger-bg:#ffedeb; --danger-ink:#b33434;
+  --shadow:0 2px 4px #162b3c04, 0 5px 16px #162b3c03;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;accent-color:var(--accent)}
+h1,h2,h3,p,ul{margin:0}
+h1{font-size:26px;letter-spacing:-.6px;line-height:1.35}
+h2{font-size:17px;display:flex;align-items:center;gap:8px}
+h3{font-size:14px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+small,.muted{color:var(--muted)}
+small{font-size:12px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid #d6dfe4;background:#fff;border-radius:9px;min-width:0;padding:8px 11px}
+input,select,textarea{width:100%;padding:9px 10px}
+textarea{min-height:74px;resize:vertical;line-height:1.6}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;margin:0;flex-shrink:0;cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-weight:500;transition:background .14s,border-color .14s,box-shadow .14s}
+button:hover:not(:disabled){border-color:#9ac9be;background:#f4fbf9}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #43b9a980;outline-offset:2px}
+button:disabled{opacity:.52;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;padding-inline:18px;box-shadow:0 2px 3px #08796515;font-weight:600}
+button.primary:hover:not(:disabled){background:#066452;border-color:#066452}
+button.ghost{background:#fff}
+button.ghost.danger{color:var(--danger-ink);border-color:#efc4c0}
+button.link{border:0;background:transparent;color:var(--accent);padding:3px 5px}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.between{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.small{font-size:12px}
+.req{color:#b33434;font-size:11px;font-weight:600;margin-left:4px}
+.eyebrow{font-size:12px;color:#72818d;font-weight:500;margin-bottom:6px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.55}
+.preview-ribbon{background:#fff7e6;color:#7a5216;border-bottom:1px solid #f0dfbd;font-size:12px;padding:6px 16px;text-align:center;letter-spacing:.1px}
+.shell{display:grid;grid-template-columns:214px minmax(0,1fr);min-height:calc(100dvh - 31px)}
+.sidebar{position:sticky;top:0;height:calc(100dvh - 31px);display:flex;flex-direction:column;overflow:auto;background:#fff;padding:28px 17px 14px;border-right:1px solid var(--line);gap:20px}
+.brand{display:flex;align-items:center;gap:10px;color:#142f36;font:720 23px/1.4 "Segoe UI",sans-serif;letter-spacing:-.9px;padding-left:8px}
+.brand-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,#0f8f76,#0a6b5a);display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;letter-spacing:0;box-shadow:0 3px 8px #08796533}
+.workspace{display:flex;align-items:center;gap:10px;background:#f8fafb;border:1px solid var(--line);padding:11px 13px;border-radius:9px;font-weight:600;text-align:left;width:100%}
+.workspace span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.workspace svg{width:17px;height:17px;color:var(--muted);flex-shrink:0}
+.eyebrow-nav{font-size:12px;color:#72818d;margin:0 13px 9px;font-weight:500}
+.sidebar nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;margin-bottom:4px;color:#475966;font-weight:500;border-radius:10px;text-decoration:none;font-size:14px}
+.sidebar nav a svg{width:18px;height:18px;flex-shrink:0}
+.sidebar nav a:hover{background:#f2f6f7;text-decoration:none}
+.sidebar nav a.active{background:var(--wash);color:var(--accent);font-weight:700}
+.sidebar nav .new-dot{margin-left:auto;font-size:10px;font-weight:700;color:#087965;background:#d4efe3;border-radius:6px;padding:1px 6px}
+.account{border-top:1px solid var(--line);padding:15px 4px 3px;font-size:12px;display:flex;align-items:center;gap:8px;margin-top:auto}
+.avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#e6f2ee;color:#155847;flex-shrink:0}
+.account strong{display:block;font-size:13px;line-height:1.35}
+.main{min-width:0}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px clamp(22px,3vw,46px) 0;color:var(--muted);font-size:13px}
+.trail{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trail b{color:var(--text);font-weight:600}
+.role-box{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.role-box[hidden]{display:none}
+.role-box select{width:auto;padding:5px 8px;font-size:12px;border-radius:8px}
+.page{max-width:1180px;padding:14px clamp(22px,3vw,46px) 60px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.page-header .muted{margin-top:7px;max-width:840px}
+.header-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:21px 24px;min-width:0;box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--wash);color:var(--accent);font-size:12px;font-weight:800;flex-shrink:0}
+.step.ai{background:#eef2ff;color:#3d55b8}
+.tag{font-size:11px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.tag.hard{background:#ffedeb;color:#b33434}
+.tag.soft{background:#eef2f5;color:#516370}
+.tag.opt{background:#eef2ff;color:#3d55b8}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:3px 10px;font-weight:500;font-size:12px;border-radius:7px;white-space:nowrap}
+.chip-ok{background:var(--wash);color:var(--accent)}
+.chip-pending{background:#fff3df;color:#905411}
+.chip-unknown{background:#eef2f5;color:#516370}
+.chip-warn{background:#ffedeb;color:#b33434}
+.chip-blue{background:#eef2ff;color:#3d55b8}
+.alert,.notice{padding:12px 16px;border-radius:10px;line-height:1.7;font-size:13px}
+.notice{background:var(--wash);color:#155847}
+.alert-warn{background:var(--warn-bg);color:#7a4a10}
+.alert-ok{background:var(--wash);color:#0b6652}
+.alert-error{background:var(--danger-bg);color:#8f2a2a}
+.alert strong,.notice strong{font-weight:700}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.grid-2.wide-left{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr)}
+.tabs{display:inline-flex;align-self:flex-start;padding:4px;border-radius:11px;background:#eaf0f3;gap:2px}
+.tabs button{border:0;background:transparent;color:#526573;font-size:13px;padding:7px 14px;border-radius:8px;gap:6px}
+.tabs button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #21384921;color:var(--accent);font-weight:700}
+.tabs button .num{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#d9e4e8;color:#43545f;font-size:10px;font-weight:700}
+.tabs button[aria-pressed=true] .num{background:var(--wash);color:var(--accent)}
+.screen{display:flex;flex-direction:column;gap:16px}
+.screen[hidden]{display:none}
+.field{display:grid;gap:6px}
+.field>label{font-size:13px;color:#465968;font-weight:600}
+.field.inline{grid-template-columns:auto 140px;align-items:center;gap:12px;margin-top:12px}
+.field.inline>label{margin:0}
+.input-suffix{display:flex;align-items:center;gap:8px}
+.input-suffix input{width:130px}
+.input-suffix span{color:var(--muted);font-size:13px}
+.check-row{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#465968;cursor:pointer;line-height:1.55}
+.check-row input{margin-top:2px}
+.calendar-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.calendar-summary>div{background:#f7fafb;border:1px solid var(--line);border-radius:10px;padding:10px 13px;display:grid;gap:2px}
+.calendar-summary small{font-size:11px}
+.calendar-summary strong{font-size:13px;color:#21424a;font-weight:600}
+.pref-rows{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.pref-row{display:grid;grid-template-columns:92px 112px 14px 112px 92px minmax(140px,1fr) 34px;gap:8px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:#fbfcfd}
+.pref-row .dash{text-align:center;color:#8b9aa5}
+.pref-row select,.pref-row input{padding:7px 8px;font-size:13px}
+.pref-row .del{border:0;background:transparent;color:#a35b5b;padding:5px;font-size:16px;border-radius:7px;line-height:1}
+.pref-row .del:hover{background:#ffedeb}
+.pref-row .row-note{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:-2px}
+.switch-row{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:2px 0}
+.switch-row input{margin-top:3px}
+.switch-row strong{display:block;font-size:14px;margin-bottom:3px}
+.switch-row small{display:block;line-height:1.55}
+.radio-list{display:grid;gap:8px}
+.radio-list label{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:#fbfcfd}
+.radio-list label:has(input:checked){border-color:#7fc6b7;background:#f3fbf8}
+.radio-list input{margin-top:3px}
+.radio-list strong{display:block;font-size:13px}
+.radio-list small{display:block;line-height:1.5;margin-top:2px}
+.ai-card{border-color:#dfe3f5;background:linear-gradient(180deg,#fbfbff,#fff 120px)}
+.ai-card textarea{margin-top:10px}
+.ai-confirm{margin-top:12px;padding:13px 15px;border:1px solid #c9d4ef;background:#f3f6ff;border-radius:11px}
+.ai-confirm strong{color:#2d4196}
+.ai-confirm .row{margin-top:9px}
+.save-card{border-color:#cfe5df;background:#fff;box-shadow:0 4px 16px #16333f0c}
+.save-card strong{font-size:14px}
+.details,.notes{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;box-shadow:var(--shadow)}
+.notes summary,.details summary{cursor:pointer;color:#405568;font-weight:600;font-size:13px}
+.notes summary:hover{color:var(--accent)}
+.notes ul{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;font-size:12.5px;color:#465968;line-height:1.65}
+.notes code,.hint code{background:#f1f5f7;border-radius:4px;padding:1px 5px;font-size:11.5px;color:#3a5562}
+.context-card{padding:18px 22px}
+.context-card h2{margin:3px 0 4px;font-size:20px}
+.clock{text-align:right;background:#f7fafb;border:1px solid var(--line);border-radius:11px;padding:9px 14px;min-width:130px}
+.clock small{display:block;font-size:11px}
+.clock strong{font-size:17px;color:var(--ink);letter-spacing:.2px}
+.timeline{display:flex;flex-direction:column;gap:0;margin-top:4px}
+.t-item{display:grid;grid-template-columns:126px minmax(0,1fr);gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:13px;align-items:baseline}
+.t-item:first-child{border-top:0}
+.t-item .t-label{color:var(--muted);font-size:12px}
+.t-item .t-value{font-weight:600;color:#23414a}
+.t-item .t-sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:4px}
+.t-item.unknown .t-value{color:#905411}
+.state-note{margin-top:12px;padding:11px 13px;border-radius:10px;background:#f7fafb;border:1px solid var(--line);font-size:13px;line-height:1.65;color:#405568}
+.state-note.ok{background:#f1fbf7;border-color:#cfe9e0;color:#175f50}
+.state-note.warn{background:#fff8ec;border-color:#f1dfc0;color:#7a4a10}
+.table{width:100%;border-collapse:collapse;margin-top:10px}
+.table th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.table td{font-size:13px;padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.table tr:last-child td{border-bottom:0}
+.table .sub{display:block;color:var(--muted);font-size:11.5px;margin-top:2px;line-height:1.5}
+.scenario-row{justify-content:space-between}
+.segmented{display:inline-flex;padding:4px;border-radius:10px;background:#eff3f6;gap:2px}
+.segmented button{font-size:13px;padding:6px 12px;border:0;color:#526573;background:transparent;border-radius:7px}
+.segmented button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #21384921;color:var(--accent);font-weight:650}
+.option-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:4px}
+.option-card{position:relative;display:flex;gap:10px;align-items:flex-start;padding:13px 15px;border:1.5px solid var(--line);border-radius:12px;background:#fbfcfd;cursor:pointer;transition:border-color .14s,background .14s}
+.option-card:has(input:checked){border-color:#5fb8a6;background:#f3fbf8;box-shadow:0 2px 10px #08796512}
+.option-card.disabled{opacity:.62;cursor:not-allowed;background:#f7f8f9}
+.option-card input{margin-top:3px}
+.option-card strong{display:block;font-size:14px;margin-bottom:2px}
+.option-card small{display:block;line-height:1.55;font-size:12px}
+.option-card .badge{position:absolute;top:-9px;right:12px;font-size:10px;font-weight:700;background:var(--accent);color:#fff;border-radius:6px;padding:1px 7px}
+.option-card .badge.gray{background:#6b7c88}
+.metrics{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.metric{background:#f7fafb;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:108px}
+.metric small{display:block;font-size:11px;margin-bottom:1px}
+.metric strong{font-size:14px;color:#20434a}
+.metric.warn strong{color:#a05a13}
+.metric.ok strong{color:#0b6a56}
+.diff-table{width:100%;border-collapse:collapse;margin-top:6px}
+.diff-table th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+.diff-table td{font-size:13px;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.diff-table tr:last-child td{border-bottom:0}
+.diff-table .task-name{font-weight:600;color:#1f3c46}
+.diff-table .task-name small{display:block;font-weight:400;margin-top:2px}
+.before{color:#8b99a4;text-decoration:line-through;text-decoration-color:#c2ccd4}
+.after{color:var(--accent);font-weight:700}
+.delta{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px}
+.delta.up{background:#fff3df;color:#905411}
+.delta.down{background:#e5f6f0;color:#087965}
+.delta.same{background:#eef2f5;color:#516370}
+.reason{font-size:12px;color:#526775;line-height:1.55}
+.locked-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-top:8px;background:#f7fafb;border:1px dashed #cfdbe1;border-radius:10px;font-size:12.5px;color:#516370}
+.confirm-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.confirm-bar .note{font-size:12px;color:var(--muted);line-height:1.55;max-width:620px}
+.role-note{font-size:12px;color:#905411;margin-top:8px}
+.result-box{margin-top:12px;padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.65}
+.result-box.ok{background:#eafaf4;border:1px solid #bfe5d8;color:#0c5e4f}
+.result-box[hidden]{display:none}
+.prefs-recap{display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#405568}
+.prefs-recap .line{display:flex;gap:8px;align-items:flex-start;line-height:1.55}
+.prefs-recap .line b{font-weight:600;color:#1e3d46;flex-shrink:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none!important}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#143b35;color:#fff;border-radius:10px;padding:10px 16px;font-size:13px;opacity:0;pointer-events:none;transition:all .2s;z-index:50;box-shadow:0 10px 30px #102b2633}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:1050px){
+  .pref-row{grid-template-columns:92px 1fr 14px 1fr 92px;grid-auto-rows:auto}
+  .pref-row .task-sel{grid-column:1/-2}
+}
+@media (max-width:900px){
+  .shell{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .grid-2,.grid-2.wide-left,.option-grid,.calendar-summary{grid-template-columns:1fr}
+  .pref-row{grid-template-columns:1fr 14px 1fr;}
+  .pref-row .del{grid-column:1/-1;justify-self:end}
+}
+@media print{
+  .preview-ribbon,.sidebar,.tabs,.role-box,.save-card,.toast{display:none!important}
+  .shell{display:block}
+  .page{max-width:none;padding:0}
+  .card,.notes{box-shadow:none;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="preview-ribbon">设计预览 · 示例数据 · 尚未接入后端 · 对应《StudyFlow 答辩后改进方案》第 4–5 页（成员偏好、补报进度、重排差异）</div>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">S</span>StudyFlow</div>
+    <button type="button" class="workspace" onclick="toast('原型仅展示三个新增/改动页面')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+      <span>图书馆座位使用情况调查</span>
+    </button>
+    <nav aria-label="工作区">
+      <div class="eyebrow-nav">作业</div>
+      <a href="#" data-nav="workbench" onclick="return navStub(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>作业工作台</a>
+      <a href="#" data-nav="availability" onclick="return navStub(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>我的可用时间</a>
+      <div class="eyebrow-nav" style="margin-top:18px">小组协作</div>
+      <a href="#" data-nav="requirements" onclick="return navStub(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>作业要求确认</a>
+      <a href="#" data-nav="tasks" onclick="return navStub(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6h3a4 4 0 0 1 4 4v0M8.5 18h3a4 4 0 0 0 4-4v0"/></svg>任务与依赖</a>
+      <a href="#diff" data-nav="diff" onclick="setScreen('diff');return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 15h3M8 18h7"/></svg>排程与计划确认<span class="new-dot">新</span></a>
+      <a href="#" data-nav="delivery" onclick="return navStub(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/></svg>交付完整性检查</a>
+      <div class="eyebrow-nav" style="margin-top:18px">我的设置</div>
+      <a href="#preferences" data-nav="preferences" onclick="setScreen('preferences');return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg>我的排程偏好<span class="new-dot">新</span></a>
+      <a href="#progress" data-nav="progress" onclick="setScreen('progress');return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>补报进度<span class="new-dot">新</span></a>
+    </nav>
+    <div class="account"><span class="avatar" id="accountAvatar">D</span><div><strong id="accountName">dong</strong><small id="accountRole">成员</small></div></div>
+  </aside>
+
+  <main class="main">
+    <div class="topline">
+      <div class="trail"><span>作业工作台</span><span>/</span><b>图书馆座位使用情况调查</b><span class="chip chip-unknown">示例作业</span></div>
+      <div class="role-box">查看视角
+        <select id="roleSelect" aria-label="查看视角">
+          <option value="leader">组长 yong</option>
+          <option value="member">成员 dong</option>
+        </select>
+      </div>
+    </div>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <div class="eyebrow" id="pageEyebrow">排程偏好 · 个人设置</div>
+          <h1 id="pageTitle">我的排程偏好</h1>
+          <p class="muted" id="pageSubtitle">只影响你自己。未填写表示没有附加偏好；可用时间仍以「我的可用时间」为准。</p>
+        </div>
+        <div class="header-badges" id="headerBadges"></div>
+      </header>
+
+      <div class="tabs" role="tablist" aria-label="原型页面">
+        <button type="button" role="tab" data-screen="preferences" aria-pressed="true"><span class="num">1</span>我的排程偏好</button>
+        <button type="button" role="tab" data-screen="progress" aria-pressed="false"><span class="num">2</span>补报进度</button>
+        <button type="button" role="tab" data-screen="diff" aria-pressed="false"><span class="num">3</span>重排差异预览</button>
+      </div>
+
+      <!-- ======================= SCREEN 1: PREFERENCES ======================= -->
+      <section id="screen-preferences" class="screen" role="tabpanel">
+        <div class="notice"><strong>隐私口径：</strong>你的原话只有你本人可见；组长只看到参与人数、安排差异和冲突类别。选择 AI 整理前会单独征得你的同意，也可以完全不使用 AI、只填结构化表单。</div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="row"><span class="step">①</span><h2>不能安排 <span class="tag hard">硬约束</span></h2></div>
+            <span class="chip chip-ok">以可用日历为准</span>
+          </div>
+          <p class="muted">哪些时间绝对不能做任务？这部分由你的可用日历决定；保存后作为硬约束，组长不能放宽。</p>
+          <div class="calendar-summary">
+            <div><small>本周已确认有空</small><strong>周一至周五 09:00–13:00</strong></div>
+            <div><small>已标记无空</small><strong>周三 12:00–13:00（有课）</strong></div>
+          </div>
+          <div class="row">
+            <button type="button" class="ghost" onclick="toast('原型：跳转到「我的可用时间」')">去「我的可用时间」修改</button>
+            <span class="muted small">日历修改后，已生成的旧草案会失效，需要重新排程；已发布计划保持原状。</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="row"><span class="step">②</span><h2>尽量满足 <span class="tag soft">软偏好</span></h2></div>
+            <span class="chip chip-unknown">可添加、修改、删除</span>
+          </div>
+          <p class="muted">选偏好或避开时段；标明「重要」或「一般」；可以只针对某一项任务。未填写表示没有附加偏好。</p>
+          <div class="pref-rows" id="prefRows"></div>
+          <div class="row">
+            <button type="button" class="ghost" id="addPref">＋ 添加一条偏好</button>
+            <span class="muted small">仅列出你负责的任务；针对任务的偏好只在该任务排期时参与核对。</span>
+          </div>
+          <p class="hint">偏好起止点，以及「偏好结束减任务工时」，都会成为候选开始时间，避免漏掉 09:30 这样的半点。</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div class="row"><span class="step">③</span><h2>调整意愿</h2></div></div>
+            <label class="switch-row">
+              <input type="checkbox" id="acceptEarly">
+              <div><strong>接受提前开始建议</strong><small>默认保留原时段。只有你明确同意、有连续空闲、通知时间足够时，系统才会给出提前方案；无收益、未同意或通知不足就保留。</small></div>
+            </label>
+            <div class="field inline" id="noticeField" hidden>
+              <label for="minNotice">最短提前通知</label>
+              <div class="input-suffix"><input type="number" id="minNotice" min="0" max="1440" step="5" value="30"><span>分钟</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="row"><span class="step">④</span><h2>有效范围</h2></div></div>
+            <div class="radio-list">
+              <label><input type="radio" name="scope" value="THIS_WEEK" checked><span><strong>仅本周有效</strong><small>2026-12-28（周一）至 2027-01-03（周日）；过期自动失效。</small></span></label>
+              <label><input type="radio" name="scope" value="THIS_ASSIGNMENT"><span><strong>仅本次作业有效</strong><small>到本作业截止（2026-12-30 13:00）前有效。</small></span></label>
+            </div>
+            <label class="check-row" style="margin-top:10px"><input type="checkbox" id="reuse"><span>允许以后在其他作业中复用（仅本人可见；须本人选择）</span></label>
+          </div>
+        </div>
+
+        <div class="card ai-card">
+          <div class="card-head">
+            <div class="row"><span class="step ai">AI</span><h2>用一句话说偏好 <span class="tag opt">可选</span></h2></div>
+            <div class="row">
+              <span class="chip chip-unknown" id="aiStatus">外部 AI：未启用</span>
+              <label class="check-row" style="font-size:12px"><input type="checkbox" id="aiDemo"><span>演示：模拟启用</span></label>
+            </div>
+          </div>
+          <p class="muted">AI 只负责提取规则；你确认后才参与计算。也可以完全不使用 AI，只填上面的表单。模型不可用时保留表单规则，不会丢失。</p>
+          <textarea id="aiText" placeholder="例如：周三尽量别排午饭时间"></textarea>
+          <label class="check-row" style="margin-top:8px"><input type="checkbox" id="aiConsent"><span>我同意把这段文字发送给外部模型解析（仅本次；默认不同意）</span></label>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="ghost" id="aiExtract">帮我整理成表单</button>
+            <span class="muted small" id="aiHint">未确认的文字不参加计算。</span>
+          </div>
+          <div class="ai-confirm" id="aiConfirm" hidden>
+            <strong>识别结果，请确认：</strong>
+            <p style="margin-top:5px">“周三尽量别排午饭时间” → <b>避开 周三 12:00–13:00 · 一般优先级 · 本周有效</b>。</p>
+            <p class="hint">系统会先追问具体时段；没有确认的文字不参加计算。确认后加入表单，仍需点击「保存偏好」。</p>
+            <div class="row">
+              <button type="button" class="primary" id="aiAccept">确认并加入表单</button>
+              <button type="button" class="ghost" id="aiReject">不使用</button>
+            </div>
+          </div>
+          <p class="hint" id="aiDegrade" hidden>外部 AI 未启用：这段文字不会发送给任何模型；已保留结构化表单，可手动添加偏好。</p>
+        </div>
+
+        <div class="card save-card">
+          <div class="between">
+            <div>
+              <strong id="saveState">尚未保存</strong>
+              <p class="muted small" id="saveDetail" style="margin-top:3px">保存后生成版本 v1；修改后旧草案失效，已发布计划保持原状。</p>
+            </div>
+            <div class="row">
+              <button type="button" class="ghost" id="skipBtn">跳过本次</button>
+              <button type="button" class="ghost danger" id="withdrawBtn" disabled>撤回已保存偏好</button>
+              <button type="button" class="primary" id="savePref">保存偏好</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="notes">
+          <summary>设计注记（评审用）</summary>
+          <ul>
+            <li><b>状态：</b>未填写 / 已保存 / 已过期 / 已撤回；跳过 = 本次不保存、不生成版本；撤回 = 保留历史状态但不再参与计算；修改后旧草案失效，已发布计划保持原状。</li>
+            <li><b>硬约束：</b>「不能安排」不复制到偏好表，而是引导本人修改可用日历；保存后作为硬约束，组长不能放宽。</li>
+            <li><b>候选点：</b>偏好起止点与「偏好结束 − 任务工时」纳入候选开始时间；本轮原型不展示算法，仅标明口径。</li>
+            <li><b>AI：</b>个人原话默认仅本人可见；外部解析须本人同意；模型不可用时保留表单规则并注明降级。</li>
+            <li><b>版本：</b>保存返回 preferenceVersion；修改后旧草案需重算，已发布计划保持原状（后端待接入）。</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- ======================= SCREEN 2: PROGRESS ======================= -->
+      <section id="screen-progress" class="screen" role="tabpanel" hidden>
+        <div class="card context-card">
+          <div class="between">
+            <div>
+              <small>图书馆座位使用情况调查</small>
+              <h2>整理资料 X <span class="chip chip-pending">进行中</span></h2>
+              <p class="muted">负责人 dong · 原计划 09:00–10:00 · 后续任务 写报告 Y（li）· 截止 13:00</p>
+            </div>
+            <div class="clock"><small>演示当前时间</small><strong>12/30 10:10</strong></div>
+          </div>
+        </div>
+
+        <div class="alert alert-warn" id="handoffAlert"></div>
+
+        <div class="grid-2 wide-left">
+          <div class="card">
+            <div class="card-head">
+              <div class="row"><span class="step">1</span><h2>成员补报</h2></div>
+              <span class="chip chip-unknown">仅负责人可提交</span>
+            </div>
+            <form id="progressForm" novalidate>
+              <div class="field">
+                <label for="remaining">剩余工时 <span class="req">必填</span></label>
+                <div class="input-suffix"><input type="number" id="remaining" min="0" step="5" value="30"><span>分钟</span></div>
+                <p class="hint">只用于判断交接时间；本轮不按剩余工时重新排任务，完整的剩余工时调度放到下一轮。</p>
+              </div>
+              <div class="field" style="margin-top:12px">
+                <label for="handoffAt">预计可交接时间</label>
+                <input type="datetime-local" id="handoffAt" value="2026-12-30T10:45">
+                <label class="check-row" style="margin-top:6px"><input type="checkbox" id="unknownHandoff"><span>暂时无法估计（标记为「交接时间未知」）</span></label>
+                <p class="hint">未知时，系统暂停确定后续任务的开工时间，并提醒组长；之后仍可补报。</p>
+              </div>
+              <div class="field" style="margin-top:12px">
+                <label for="progressNote">进度说明（可选）</label>
+                <textarea id="progressNote">资料已整理一半，剩余部分约 30 分钟。</textarea>
+                <p class="hint">对组长可见；不会发送给外部模型。</p>
+              </div>
+              <div class="row" style="margin-top:14px">
+                <button type="submit" class="primary">提交进度</button>
+                <button type="button" class="ghost" id="notNow">暂不补报</button>
+                <span class="muted small">提交后不会自动验收或解锁后续任务。</span>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div class="row"><span class="step">2</span><h2>四个时间分开记录</h2></div></div>
+            <div class="timeline" id="timeline"></div>
+            <div class="state-note" id="progressResult"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="between">
+            <div>
+              <h2>组长视角：超时与交接</h2>
+              <p class="muted" style="margin-top:4px">超时未回应 → 标记「交接时间未知」；有余量仅提示风险；交接未知时暂停确定后续开工时间。</p>
+            </div>
+            <div class="segmented" id="leaderStateToggle" role="group" aria-label="组长视角演示状态">
+              <button type="button" data-state="reported" aria-pressed="true">成员已补报</button>
+              <button type="button" data-state="silent" aria-pressed="false">超时未补报</button>
+            </div>
+          </div>
+          <table class="table" aria-label="超时与交接列表">
+            <thead><tr><th>任务</th><th>负责人</th><th>原计划</th><th>状态</th><th>交接时间</th><th>组长看到</th></tr></thead>
+            <tbody id="leaderRows"></tbody>
+          </table>
+        </div>
+
+        <details class="notes">
+          <summary>设计注记（评审用）</summary>
+          <ul>
+            <li><b>先补一条检查：</b>前置任务已超时且仍在进行、又没有可靠交接时间时，排程器不得按旧结束时间把后续任务排在 5 分钟后；应返回需补报状态（建议错误码 <code>HANDOFF_UNKNOWN</code>，待后端确认）。</li>
+            <li><b>四个时间分开：</b>计划结束、成员提交（待验收）、组长验收、预计交接；提交待验收不自动解锁后续，只有验收通过才触发提前评估。</li>
+            <li><b>权限：</b>只有负责人能补报；组长只能提醒/查看，不能代填。补报写进度事件，不改正式计划。</li>
+            <li><b>超时未回应：</b>标记交接时间未知；后续任务暂停按原时间开工；提醒负责人补报。</li>
+            <li><b>下一轮：</b>剩余工时调度、按剩余工作量校验可用窗口，放到下一轮；本轮只做「补报 + 拦截」。</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- ======================= SCREEN 3: DIFF ======================= -->
+      <section id="screen-diff" class="screen" role="tabpanel" hidden>
+        <div class="card context-card">
+          <div class="between">
+            <div>
+              <small>图书馆座位使用情况调查 · 当前正式版本 v3 · 截止 12/30 13:00</small>
+              <h2 id="diffHeading">局部重排草案</h2>
+              <p class="muted" id="diffTrigger"></p>
+            </div>
+            <div class="header-badges">
+              <span class="chip chip-ok">基于 10:12 的进度与日历</span>
+              <span class="chip chip-unknown">草案未占用时间</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="row scenario-row">
+          <div class="segmented" id="scenarioToggle" role="group" aria-label="重排场景">
+            <button type="button" data-scenario="delay" aria-pressed="true">预计延误（已补报）</button>
+            <button type="button" data-scenario="early" aria-pressed="false">提前验收通过</button>
+          </div>
+          <span class="muted small">切换场景查看不同触发条件；同一任务、同一日历。</span>
+        </div>
+
+        <!-- delay scenario -->
+        <div class="diff-scenario" id="diffDelay">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div class="row"><span class="step">1</span><h2>选择方案</h2></div><span class="chip chip-pending">建议局部重排</span></div>
+              <div class="option-grid">
+                <label class="option-card disabled">
+                  <input type="radio" name="delayOption" value="keep" disabled>
+                  <span><strong>保留原安排</strong><small>Y 写报告 10:00–11:00 早于预计交接 10:45，不能直接发布；系统不会按旧时间开工。</small></span>
+                </label>
+                <label class="option-card">
+                  <input type="radio" name="delayOption" value="delay" checked>
+                  <span class="badge">推荐</span>
+                  <span><strong>局部重排</strong><small>Y 写报告延后到 10:45–11:45，等待 X 预计 10:45 交接；其余安排锁定。</small></span>
+                </label>
+              </div>
+              <div class="metrics" id="delayMetrics">
+                <div class="metric"><small>移动任务</small><strong>1 项</strong></div>
+                <div class="metric"><small>总移动</small><strong>45 分钟</strong></div>
+                <div class="metric"><small>受影响成员</small><strong>1 人（li）</strong></div>
+                <div class="metric ok"><small>截止风险</small><strong>无（11:45 &lt; 13:00）</strong></div>
+              </div>
+              <p class="hint">锁定其余 3 项安排；只重算沿依赖受影响且未开始的任务。若重排失败，由组长决定是否扩大范围。</p>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="row"><span class="step">2</span><h2>依据：进度与成员意愿</h2></div></div>
+              <div class="prefs-recap">
+                <div class="line"><b>甲（dong）</b><span>10:12 补报：剩余 30 分钟，预计 10:45 可交接；原计划 10:00 结束，已超时 10 分钟。</span></div>
+                <div class="line"><b>乙（li）</b><span>接受提前建议；最短通知 5 分钟。本次为延后，不涉及提前意愿。</span></div>
+                <div class="line"><b>偏好核对</b><span>乙：避开 12:00–13:00（一般）→ 满足；优先 09:00–11:00（重要）→ 未完全满足（10:45–11:45），原因：等待 X 交接。</span></div>
+                <div class="line"><b>未采纳原因</b><span>乙的「优先上午」未完全采纳；已在差异中列明，组长可改选其他方案。</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="between">
+              <div><h2>变动前后</h2><p class="muted" style="margin-top:4px">每项列出调整原因、前后时段和受影响成员；其余 3 项保持原安排。</p></div>
+              <span class="chip chip-unknown">v3 → 草案</span>
+            </div>
+            <table class="diff-table" aria-label="重排差异">
+              <thead><tr><th>任务 / 负责人</th><th>原时段</th><th>调整后</th><th>变动</th><th>原因 / 影响</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><div class="task-name">整理资料 X<small>dong · 进行中</small></div></td>
+                  <td>09:00–10:00</td>
+                  <td class="after">09:00–10:00</td>
+                  <td><span class="delta same">不变</span></td>
+                  <td class="reason">预计 10:45 交接；历史时段保留</td>
+                </tr>
+                <tr>
+                  <td><div class="task-name">写报告 Y<small>li · 待开始</small></div></td>
+                  <td class="before">10:00–11:00</td>
+                  <td class="after">10:45–11:45</td>
+                  <td><span class="delta up">延后 45 分钟</span></td>
+                  <td class="reason">等待 X 预计 10:45 交接（剩余 30 分钟 + 5 分钟确认预留）</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="locked-row"><span>其余 3 项任务保持原安排（锁定）</span><span class="chip chip-ok">未移动</span></div>
+            <div class="alert alert-warn" style="margin-top:12px">交接时间来自成员 10:12 补报。若 X 未在 10:45 前交接，系统不会自动开工，需再次补报或等待验收；若预计交接晚于截止，将列出缺口供组长协调。</div>
+            <div class="confirm-bar">
+              <div class="note"><b>确认时会再次核对：</b>输入版本、日历版本、进度与交接、既有占用。失败则保留当前正式版本 v3，并持续显示截止风险；确认成功后才通知受影响成员，重复事件只提示一次。</div>
+              <div class="row">
+                <button type="button" class="ghost" id="cancelDelay">放弃本次调整</button>
+                <button type="button" class="primary" id="confirmDelay">确认并发布 v4</button>
+              </div>
+            </div>
+            <div class="role-note" id="delayRoleNote" hidden>当前是成员视角：只有组长可以确认并发布；成员可查看差异与原因。</div>
+            <div class="result-box ok" id="delayResult" hidden></div>
+          </div>
+        </div>
+
+        <!-- early scenario -->
+        <div class="diff-scenario" id="diffEarly" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div class="row"><span class="step">1</span><h2>选择方案</h2></div><span class="chip chip-ok">保留与提前同时展示</span></div>
+              <div class="option-grid">
+                <label class="option-card">
+                  <input type="radio" name="earlyOption" value="keep" checked>
+                  <span><strong>保留原安排</strong><small>Y 写报告保持 10:00–11:00；不移动任何任务，不通知提前。</small></span>
+                </label>
+                <label class="option-card">
+                  <input type="radio" name="earlyOption" value="early">
+                  <span><strong>提前方案</strong><small>Y 写报告提前到 09:30–10:30；已核对乙同意提前、最短通知 5 分钟、09:30 后连续空闲。</small></span>
+                </label>
+              </div>
+              <div class="metrics" id="earlyMetrics"></div>
+              <p class="hint">无收益、未同意或通知时间不足就保留原安排；提前方案必须由组长确认后才生效。</p>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="row"><span class="step">2</span><h2>依据：验收与成员意愿</h2></div></div>
+              <div class="prefs-recap">
+                <div class="line"><b>甲（dong）</b><span>X 整理资料于 09:25 提前验收通过（原计划 10:00 结束）。</span></div>
+                <div class="line"><b>乙（li）</b><span>偏好：接受提前建议；最短通知 5 分钟；09:25 后有连续空闲 09:30–11:30。</span></div>
+                <div class="line"><b>偏好核对</b><span>乙：避开 12:00–13:00（一般）→ 两种方案均满足；优先 09:00–11:00（重要）→ 两种方案均满足。</span></div>
+                <div class="line"><b>未采纳原因</b><span>若保留原安排：乙的偏好仍满足，提前收益（30 分钟）未采用，原因：默认保留原时段。</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="between">
+              <div><h2>变动前后</h2><p class="muted" style="margin-top:4px">同时显示保留与提前两种方案；成员提交待验收不会自动解锁后续，只有组长验收通过才触发。</p></div>
+              <span class="chip chip-unknown">v3 → 草案</span>
+            </div>
+            <table class="diff-table" aria-label="提前方案差异">
+              <thead><tr><th>任务 / 负责人</th><th>原时段</th><th>调整后</th><th>变动</th><th>原因 / 影响</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><div class="task-name">整理资料 X<small>dong · 已验收</small></div></td>
+                  <td>09:00–10:00</td>
+                  <td class="after">09:00–10:00</td>
+                  <td><span class="delta same">不变</span></td>
+                  <td class="reason">09:25 提前验收通过</td>
+                </tr>
+                <tr>
+                  <td><div class="task-name">写报告 Y<small>li · 待开始</small></div></td>
+                  <td class="before">10:00–11:00</td>
+                  <td class="after" id="earlyYAfter">10:00–11:00</td>
+                  <td id="earlyYDelta"><span class="delta same">不变</span></td>
+                  <td class="reason" id="earlyYReason">默认保留原时段；提前收益 30 分钟未采用</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="locked-row"><span>其余 3 项任务保持原安排（锁定）</span><span class="chip chip-ok">未移动</span></div>
+            <div class="alert alert-warn" style="margin-top:12px">提前方案只在乙明确同意、通知时间足够且有连续空闲时展示；若乙未同意或通知不足，只保留原安排。提交待验收 ≠ 验收通过。</div>
+            <div class="confirm-bar">
+              <div class="note"><b>确认时会再次核对：</b>输入版本、日历版本、进度与交接、既有占用。失败则保留当前正式版本 v3；确认成功后才通知受影响成员。</div>
+              <div class="row">
+                <button type="button" class="ghost" id="cancelEarly">放弃本次调整</button>
+                <button type="button" class="primary" id="confirmEarly">确认并发布 v4</button>
+              </div>
+            </div>
+            <div class="role-note" id="earlyRoleNote" hidden>当前是成员视角：只有组长可以确认并发布；成员可查看差异与原因。</div>
+            <div class="result-box ok" id="earlyResult" hidden></div>
+          </div>
+        </div>
+
+        <details class="notes">
+          <summary>设计注记（评审用）</summary>
+          <ul>
+            <li><b>触发：</b>提前提交待验收（只提醒组长验收，沿用原交接）→ 提前验收通过（保留/提前双方案）→ 预计延误或超时未完成（补报；交接未知暂停）→ 实际晚交且验收通过（重排后续，列截止缺口）→ 退回/重开（核对返工范围，保留历史）。</li>
+            <li><b>局部范围：</b>沿依赖查后续 + 同成员冲突时段；锁定其余安排，只重算受影响且未开始的任务；失败由组长决定是否扩大范围。</li>
+            <li><b>发布：</b>草案列出调整原因、前后时段、受影响成员、截止风险；确认时复查版本、日历、进度与占用；成功后才通知；重复事件只提示一次；失败/取消保留原版并持续显示风险。</li>
+            <li><b>验收指标（下一轮）：</b>对照原版和改进版记录可行方案数、个人最低满足率、移动任务数、总移动分钟数、逾期数；硬约束违规、未确认改写正式计划、旧草案覆盖新进度均须为零；模型关闭时单独记录降级。</li>
+            <li><b>隐私：</b>组长只看参与人数、安排差异和冲突类别；个人原话默认仅本人可见。</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const DEMO_NOW = '2026-12-30 22:15';
+const state = {
+  screen: 'preferences',
+  role: 'leader',
+  pref: { status: 'DRAFT', version: 0, savedAt: null, acceptEarly: false, minNotice: 30, scope: 'THIS_WEEK', reuse: false },
+  aiEnabled: false,
+  progress: { reported: true, remaining: 30, handoffAt: '10:45', unknown: false, note: '资料已整理一半，剩余部分约 30 分钟。', reportedAt: '10:12' },
+  scenario: 'delay',
+  earlyOption: 'keep',
+  confirmed: false,
+};
+const screens = {
+  preferences: { eyebrow: '排程偏好 · 个人设置', title: '我的排程偏好', subtitle: '只影响你自己。未填写表示没有附加偏好；可用时间仍以「我的可用时间」为准。', nav: 'preferences' },
+  progress: { eyebrow: '任务与依赖 · 进度补报', title: '补报进度', subtitle: '计划结束、成员提交、组长验收、预计交接是四个独立时间。补报只更新「剩余工时」和「预计交接」，不会替你验收或解锁后续任务。', nav: 'progress' },
+  diff: { eyebrow: '排程与计划确认 · 局部重排', title: '重排差异预览', subtitle: '只重算受影响的未开始任务，其余安排锁定。确认前展示变动原因、前后时段、受影响成员与截止风险。', nav: 'diff' },
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function navStub(e) { e.preventDefault(); toast('本原型只展示三个新增/改动页面；其余入口沿用现有 StudyFlow 页面。'); return false; }
+
+/* ---------------- tabs & header ---------------- */
+function setScreen(name) {
+  if (!screens[name]) return;
+  state.screen = name;
+  $$('.tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.screen === name)));
+  $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
+  $$('.sidebar nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === screens[name].nav));
+  $('#pageEyebrow').textContent = screens[name].eyebrow;
+  $('#pageTitle').textContent = screens[name].title;
+  $('#pageSubtitle').textContent = screens[name].subtitle;
+  const roleBox = $('.role-box');
+  if (roleBox) roleBox.hidden = name !== 'diff';
+  syncAccount();
+  renderHeader();
+  try { history.replaceState(null, '', '#' + name); } catch (_) {}
+}
+function renderHeader() {
+  const b = $('#headerBadges');
+  if (state.screen === 'preferences') {
+    const st = state.pref.status;
+    const label = st === 'SAVED' ? '已保存' : st === 'WITHDRAWN' ? '已撤回' : st === 'SKIPPED' ? '已跳过' : '未填写';
+    const cls = st === 'SAVED' ? 'chip-ok' : st === 'WITHDRAWN' || st === 'SKIPPED' ? 'chip-unknown' : 'chip-pending';
+    b.innerHTML = `<span class="chip ${cls}">${label}</span><span class="chip chip-unknown">版本 v${state.pref.version}</span><span class="chip chip-unknown">本人 dong</span>`;
+  } else if (state.screen === 'progress') {
+    b.innerHTML = `<span class="chip chip-pending">进行中</span><span class="chip chip-unknown">任务版本 v3</span><span class="chip chip-unknown">负责人 dong</span>`;
+  } else {
+    b.innerHTML = `<span class="chip chip-unknown">当前正式版本 v3</span><span class="chip chip-unknown">草案未占用</span><span class="chip chip-unknown">查看视角：${state.role === 'leader' ? '组长 yong' : '成员 dong'}</span>`;
+  }
+}
+function syncAccount() {
+  const leaderView = state.screen === 'diff' && state.role === 'leader';
+  $('#accountName').textContent = leaderView ? 'yong' : 'dong';
+  $('#accountRole').textContent = leaderView ? '组长' : '成员';
+  $('#accountAvatar').textContent = leaderView ? 'Y' : 'D';
+}
+
+/* ---------------- preferences ---------------- */
+const prefRows = [
+  { kind: 'AVOID', start: '12:00', end: '13:00', priority: 'NORMAL', taskId: '', ai: false },
+  { kind: 'PREFER', start: '09:00', end: '11:00', priority: 'IMPORTANT', taskId: 'X', ai: false },
+];
+const TASK_OPTIONS = [ { value: '', label: '全部任务' }, { value: 'X', label: '整理资料 X（dong）' } ];
+function renderPrefRows() {
+  const host = $('#prefRows');
+  host.innerHTML = '';
+  if (!prefRows.length) {
+    host.innerHTML = '<div class="state-note">还没有附加偏好。未填写表示没有附加偏好，仍按可用日历与任务依赖排程。</div>';
+    return;
+  }
+  prefRows.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'pref-row';
+    row.innerHTML = `
+      <select aria-label="偏好类型" data-k="kind">
+        <option value="AVOID"${r.kind === 'AVOID' ? ' selected' : ''}>避开时段</option>
+        <option value="PREFER"${r.kind === 'PREFER' ? ' selected' : ''}>优先时段</option>
+      </select>
+      <input type="time" aria-label="开始时间" data-k="start" value="${esc(r.start)}" step="900">
+      <span class="dash">–</span>
+      <input type="time" aria-label="结束时间" data-k="end" value="${esc(r.end)}" step="900">
+      <select aria-label="优先级" data-k="priority">
+        <option value="IMPORTANT"${r.priority === 'IMPORTANT' ? ' selected' : ''}>重要</option>
+        <option value="NORMAL"${r.priority === 'NORMAL' ? ' selected' : ''}>一般</option>
+      </select>
+      <select aria-label="针对任务" data-k="taskId" class="task-sel">
+        ${TASK_OPTIONS.map(t => `<option value="${t.value}"${r.taskId === t.value ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}
+      </select>
+      <button type="button" class="del" aria-label="删除这条偏好" title="删除">✕</button>
+      ${r.ai ? '<div class="row-note">来自 AI 整理，已由本人确认；仍需点击「保存偏好」。</div>' : ''}
+    `;
+    row.querySelectorAll('[data-k]').forEach(el => {
+      el.addEventListener('change', () => { r[el.dataset.k] = el.value; });
+    });
+    row.querySelector('.del').addEventListener('click', () => { prefRows.splice(i, 1); renderPrefRows(); });
+    host.appendChild(row);
+  });
+}
+function readPrefRows() {
+  // Rows are edited in place via change listeners; ensure current values are read.
+  return prefRows.map(r => ({ kind: r.kind, start: r.start, end: r.end, priority: r.priority, taskId: r.taskId || null, ai: !!r.ai }));
+}
+function renderPrefStatus() {
+  const p = state.pref;
+  const map = { DRAFT: '尚未保存', SAVED: '已保存', WITHDRAWN: '已撤回', SKIPPED: '已跳过本次' };
+  $('#saveState').textContent = map[p.status] || '尚未保存';
+  let detail = '保存后生成版本 v1；修改后旧草案失效，已发布计划保持原状。';
+  if (p.status === 'SAVED') {
+    const scope = p.scope === 'THIS_WEEK' ? '仅本周有效' : '仅本次作业有效';
+    detail = `已保存 v${p.version} · ${p.savedAt} · ${scope}${p.acceptEarly ? ' · 接受提前（最短通知 ' + p.minNotice + ' 分钟）' : ' · 默认保留原时段'}`;
+  } else if (p.status === 'WITHDRAWN') detail = `已撤回 v${p.version} · ${p.savedAt}；不再参与排程，历史保留。`;
+  else if (p.status === 'SKIPPED') detail = '本次跳过：没有附加偏好，不生成版本；之后仍可回来填写。';
+  $('#saveDetail').textContent = detail;
+  $('#withdrawBtn').disabled = !(p.status === 'SAVED');
+  $('#savePref').textContent = p.status === 'SAVED' ? '保存修改' : '保存偏好';
+  $('#noticeField').hidden = !p.acceptEarly;
+  renderHeader();
+}
+function savePrefs() {
+  for (const r of prefRows) {
+    if (!r.start || !r.end || r.start >= r.end) { toast('请检查偏好时段：结束时间必须晚于开始时间。'); return; }
+  }
+  const p = state.pref;
+  p.version += 1; p.status = 'SAVED'; p.savedAt = DEMO_NOW;
+  p.scope = $('input[name=scope]:checked').value;
+  p.acceptEarly = $('#acceptEarly').checked;
+  p.minNotice = Math.max(0, Number($('#minNotice').value) || 0);
+  p.reuse = $('#reuse').checked;
+  renderPrefStatus();
+  toast(prefRows.length ? '已保存偏好；旧草案需重算，已发布计划保持原状。' : '已保存：没有附加偏好。');
+}
+function withdrawPrefs() {
+  const p = state.pref;
+  p.version += 1; p.status = 'WITHDRAWN'; p.savedAt = DEMO_NOW;
+  renderPrefStatus();
+  toast('已撤回偏好；不再参与排程，已发布计划保持原状。');
+}
+function skipPrefs() {
+  state.pref.status = 'SKIPPED';
+  renderPrefStatus();
+  toast('已跳过本次：不生成版本，没有附加偏好。');
+}
+function syncAi() {
+  const on = $('#aiDemo').checked;
+  state.aiEnabled = on;
+  $('#aiStatus').textContent = on ? '外部 AI：已模拟启用' : '外部 AI：未启用';
+  $('#aiStatus').className = 'chip ' + (on ? 'chip-blue' : 'chip-unknown');
+  if (!on) { $('#aiConfirm').hidden = true; }
+}
+function aiExtract() {
+  const text = $('#aiText').value.trim();
+  $('#aiDegrade').hidden = true;
+  if (!state.aiEnabled) {
+    $('#aiConfirm').hidden = true;
+    $('#aiDegrade').hidden = false;
+    return;
+  }
+  if (!text) { toast('先输入一句话，例如：周三尽量别排午饭时间'); return; }
+  if (!$('#aiConsent').checked) { toast('需要先勾选同意，才会把文字发送给外部模型；也可以直接填表单。'); return; }
+  $('#aiConfirm').hidden = false;
+}
+function aiAccept() {
+  if (!prefRows.some(r => r.kind === 'AVOID' && r.start === '12:00' && r.end === '13:00' && r.priority === 'NORMAL' && !r.taskId)) {
+    prefRows.push({ kind: 'AVOID', start: '12:00', end: '13:00', priority: 'NORMAL', taskId: '', ai: true });
+    renderPrefRows();
+  }
+  $('#aiConfirm').hidden = true;
+  toast('已加入表单；请核对后点击「保存偏好」。');
+}
+function aiReject() { $('#aiConfirm').hidden = true; $('#aiText').value = ''; }
+
+/* ---------------- progress ---------------- */
+function fmtRange(start, end) { return `${start}–${end}`; }
+function renderProgress() {
+  const p = state.progress;
+  const reported = p.reported;
+  const handoff = p.unknown ? '未知' : '10:45';
+  const alert = $('#handoffAlert');
+  if (reported) {
+    alert.className = 'alert alert-warn';
+    alert.innerHTML = p.unknown
+      ? '<strong>交接时间未知：</strong>「整理资料 X」原计划 10:00 结束，仍在进行中；负责人已补报剩余工时，但暂时无法估计交接时间。后续任务 Y 暂停按原时间开工，需再次补报或等待验收。'
+      : '<strong>交接时间已更新：</strong>「整理资料 X」原计划 10:00 结束，负责人 10:12 补报剩余 30 分钟、预计 10:45 可交接。后续任务 Y 不应再按旧时间 10:00 开工；在组长确认重排草案前，原正式计划保持不变。';
+  } else {
+    alert.className = 'alert alert-error';
+    alert.innerHTML = '<strong>前置任务已超时且未补报：</strong>「整理资料 X」原计划 10:00 结束，已超时 10 分钟仍在进行中。系统把交接时间标记为<strong>未知</strong>；后续任务 Y <strong>不会</strong>被安排在 10:15 这样的「5 分钟后」，需负责人补报或组长验收后再排。';
+  }
+  const expected = reported ? (p.unknown ? '未知（已补报，暂时无法估计）' : `${handoff}（成员补报 ${p.reportedAt}）`) : '未知（超时未补报）';
+  $('#timeline').innerHTML = `
+    <div class="t-item"><span class="t-label">计划结束（原计划）</span><span class="t-value">12/30 10:00<span class="t-sub">来自当前正式版本 v3</span></span></div>
+    <div class="t-item"><span class="t-label">成员提交（待验收）</span><span class="t-value">—<span class="t-sub">尚未提交成果</span></span></div>
+    <div class="t-item"><span class="t-label">组长验收</span><span class="t-value">—<span class="t-sub">尚未验收；验收后才触发提前评估</span></span></div>
+    <div class="t-item ${(!reported || p.unknown) ? 'unknown' : ''}"><span class="t-label">预计交接</span><span class="t-value">${expected}</span></div>
+  `;
+  const res = $('#progressResult');
+  if (!reported) {
+    res.className = 'state-note warn';
+    res.innerHTML = '<b>组长看到：</b>X 已超时 10 分钟且未补报，交接时间未知。已提醒负责人补报；Y 暂停按原时间开工。';
+  } else if (p.unknown) {
+    res.className = 'state-note warn';
+    res.innerHTML = '<b>已补报：</b>剩余 ' + p.remaining + ' 分钟，预计交接时间<strong>未知</strong>。系统暂停确定后续开工时间，并提醒组长；补报本身不会解锁 Y。';
+  } else {
+    res.className = 'state-note ok';
+    res.innerHTML = '<b>已补报：</b>剩余 ' + p.remaining + ' 分钟，预计 ' + handoff + ' 可交接。组长可据此判断是否需要局部重排；补报本身不会解锁 Y，也不会改写正式计划。';
+  }
+  const rows = [
+    { task: '整理资料 X', person: 'dong', plan: '09:00–10:00', state: '进行中', handoff: reported ? (p.unknown ? '未知（已补报）' : '10:45（10:12 补报）') : '未知（超时未补报）', chip: reported ? (p.unknown ? 'chip-pending' : 'chip-ok') : 'chip-warn', chipText: reported ? (p.unknown ? '交接未知' : '交接已知') : '交接未知', action: reported ? '查看进度' : '提醒补报' },
+    { task: '写报告 Y', person: 'li', plan: '10:00–11:00', state: '待开始', handoff: reported ? '等待 X 交接' : '暂停按原时间开工', chip: reported ? 'chip-unknown' : 'chip-pending', chipText: reported ? '等待前置' : '等待补报', action: '—' },
+    { task: '提交与归档 Z', person: 'yong', plan: '11:00–12:00', state: '待开始', handoff: '—', chip: 'chip-unknown', chipText: '未受影响', action: '—' },
+  ];
+  $('#leaderRows').innerHTML = rows.map(r => `
+    <tr><td><strong>${r.task}</strong></td><td>${r.person}</td><td>${r.plan}</td><td>${r.state}</td><td>${r.handoff}</td>
+    <td><span class="chip ${r.chip}">${r.chipText}</span> <button type="button" class="link" onclick="toast('原型：${r.action}')">${r.action}</button></td></tr>
+  `).join('');
+  $$('#leaderStateToggle button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.state === 'reported') === reported)));
+  // sync form controls when silent
+  if (!reported) {
+    $('#remaining').value = 30; $('#handoffAt').value = '2026-12-30T10:45'; $('#unknownHandoff').checked = false;
+  }
+  renderHeader();
+}
+function submitProgress(e) {
+  e.preventDefault();
+  const remaining = Math.max(0, Number($('#remaining').value) || 0);
+  if (!remaining && !$('#unknownHandoff').checked) { toast('请填写剩余工时，或勾选「暂时无法估计」。'); return; }
+  const unknown = $('#unknownHandoff').checked;
+  const handoffVal = $('#handoffAt').value;
+  if (!unknown && !handoffVal) { toast('请填写预计可交接时间，或勾选「暂时无法估计」。'); return; }
+  const p = state.progress;
+  p.remaining = remaining; p.unknown = unknown; p.note = $('#progressNote').value;
+  p.handoffAt = unknown ? null : handoffVal.slice(11, 16); p.reported = true; p.reportedAt = '10:12';
+  renderProgress();
+  toast('已补报进度；不会自动验收或解锁后续任务。');
+}
+function setSilent() {
+  state.progress.reported = false;
+  renderProgress();
+  toast('演示状态：超时未补报，交接时间未知。');
+}
+
+/* ---------------- diff ---------------- */
+function setScenario(name) {
+  state.scenario = name;
+  $$('#scenarioToggle button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scenario === name)));
+  $('#diffDelay').hidden = name !== 'delay';
+  $('#diffEarly').hidden = name !== 'early';
+  $('#diffHeading').textContent = name === 'delay' ? '局部重排草案 · 预计延误（已补报）' : '局部重排草案 · 提前验收通过';
+  $('#diffTrigger').textContent = name === 'delay'
+    ? '触发原因：10:10 整理资料 X 仍进行中；负责人 10:12 补报剩余 30 分钟、预计 10:45 可交接（原计划 10:00 结束）。'
+    : '触发原因：09:25 整理资料 X 提前验收通过（原计划 10:00 结束）；乙接受提前建议，最短通知 5 分钟，09:30 后连续空闲。';
+  renderDiff();
+}
+function renderDiff() {
+  const leader = state.role === 'leader';
+  const confirmed = state.confirmed;
+  // role notes & buttons
+  $$('#confirmDelay, #confirmEarly').forEach(b => { b.disabled = !leader || confirmed; });
+  $$('#cancelDelay, #cancelEarly').forEach(b => { b.disabled = confirmed; });
+  $('#delayRoleNote').hidden = leader; $('#earlyRoleNote').hidden = leader;
+  $('#confirmDelay').textContent = confirmed ? '已发布 v4' : '确认并发布 v4';
+  $('#confirmEarly').textContent = confirmed ? '已发布 v4' : '确认并发布 v4';
+  // early option
+  const early = $('input[name=earlyOption]:checked')?.value || 'keep';
+  state.earlyOption = early;
+  const isEarly = early === 'early';
+  $('#earlyYAfter').textContent = isEarly ? '09:30–10:30' : '10:00–11:00';
+  $('#earlyYAfter').className = 'after';
+  $('#earlyYDelta').innerHTML = isEarly ? '<span class="delta down">提前 30 分钟</span>' : '<span class="delta same">不变</span>';
+  $('#earlyYReason').textContent = isEarly ? '前置 X 已于 09:25 提前验收；乙同意提前（最短通知 5 分钟）且 09:30 后连续空闲' : '默认保留原时段；提前收益 30 分钟未采用';
+  $('#earlyMetrics').innerHTML = isEarly
+    ? '<div class="metric"><small>移动任务</small><strong>1 项</strong></div><div class="metric"><small>总移动</small><strong>30 分钟（提前）</strong></div><div class="metric"><small>受影响成员</small><strong>1 人（li）</strong></div><div class="metric ok"><small>截止风险</small><strong>无（10:30 &lt; 13:00）</strong></div>'
+    : '<div class="metric"><small>移动任务</small><strong>0 项</strong></div><div class="metric"><small>总移动</small><strong>0 分钟</strong></div><div class="metric"><small>受影响成员</small><strong>0 人</strong></div><div class="metric ok"><small>截止风险</small><strong>无（11:00 &lt; 13:00）</strong></div>';
+  // result boxes
+  if (confirmed) {
+    const msg = state.scenario === 'early'
+      ? `<b>已发布 v4：</b>${isEarly ? 'Y 写报告提前到 09:30–10:30' : '保留原安排，Y 写报告 10:00–11:00'}；已通知受影响成员${isEarly ? ' li' : '（无）'}；重复事件只提示一次。`
+      : '<b>已发布 v4：</b>Y 写报告调整为 10:45–11:45；已通知受影响成员 li；重复事件只提示一次。';
+    if (state.scenario === 'early') { $('#earlyResult').hidden = false; $('#earlyResult').innerHTML = msg; $('#delayResult').hidden = true; }
+    else { $('#delayResult').hidden = false; $('#delayResult').innerHTML = msg; $('#earlyResult').hidden = true; }
+  } else {
+    $('#earlyResult').hidden = true; $('#delayResult').hidden = true;
+  }
+  renderHeader();
+}
+function confirmDiff() {
+  if (state.role !== 'leader') { toast('只有组长可以确认并发布。'); return; }
+  if (state.confirmed) return;
+  // simulate recheck failure? keep success path; show a note.
+  state.confirmed = true;
+  renderDiff();
+  toast('确认成功：已复查版本、日历、进度与占用，发布 v4 并通知受影响成员。');
+}
+function cancelDiff() {
+  state.confirmed = false;
+  renderDiff();
+  toast('已放弃本次调整；当前正式版本仍为 v3，风险提示保留。');
+}
+
+/* ---------------- role ---------------- */
+function syncRole() {
+  state.role = $('#roleSelect').value;
+  state.confirmed = false;
+  syncAccount();
+  renderHeader(); renderDiff();
+  const badge = $('#roleSelect').closest('.role-box');
+  if (badge) badge.title = state.role === 'leader' ? '组长可确认发布' : '成员只读，可查看差异';
+}
+
+/* ---------------- init ---------------- */
+function init() {
+  // tabs
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => setScreen(b.dataset.screen)));
+  // sidebar nav
+  $$('.sidebar nav a[data-nav]').forEach(a => { if (a.dataset.nav === 'preferences' || a.dataset.nav === 'progress' || a.dataset.nav === 'diff') return; });
+  // preferences
+  renderPrefRows();
+  $('#addPref').addEventListener('click', () => { prefRows.push({ kind: 'PREFER', start: '09:00', end: '11:00', priority: 'NORMAL', taskId: '', ai: false }); renderPrefRows(); });
+  $('#acceptEarly').addEventListener('change', () => { state.pref.acceptEarly = $('#acceptEarly').checked; renderPrefStatus(); });
+  $('#minNotice').addEventListener('change', () => { state.pref.minNotice = Math.max(0, Number($('#minNotice').value) || 0); if (state.pref.status === 'SAVED') renderPrefStatus(); });
+  $$('input[name=scope]').forEach(r => r.addEventListener('change', () => { state.pref.scope = r.value; if (state.pref.status === 'SAVED') renderPrefStatus(); }));
+  $('#reuse').addEventListener('change', () => { state.pref.reuse = $('#reuse').checked; });
+  $('#savePref').addEventListener('click', savePrefs);
+  $('#withdrawBtn').addEventListener('click', withdrawPrefs);
+  $('#skipBtn').addEventListener('click', skipPrefs);
+  $('#aiDemo').addEventListener('change', syncAi);
+  $('#aiExtract').addEventListener('click', aiExtract);
+  $('#aiAccept').addEventListener('click', aiAccept);
+  $('#aiReject').addEventListener('click', aiReject);
+  // progress
+  $('#progressForm').addEventListener('submit', submitProgress);
+  $('#notNow').addEventListener('click', () => toast('已暂不补报；超时未回应将标记交接时间未知。'));
+  $('#unknownHandoff').addEventListener('change', () => { $('#handoffAt').disabled = $('#unknownHandoff').checked; });
+  $$('#leaderStateToggle button').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.state === 'silent') setSilent();
+    else { state.progress.reported = true; state.progress.unknown = false; renderProgress(); }
+  }));
+  // diff
+  $$('#scenarioToggle button').forEach(b => b.addEventListener('click', () => setScenario(b.dataset.scenario)));
+  $$('input[name=earlyOption]').forEach(r => r.addEventListener('change', renderDiff));
+  $('#confirmDelay').addEventListener('click', confirmDiff);
+  $('#confirmEarly').addEventListener('click', confirmDiff);
+  $('#cancelDelay').addEventListener('click', cancelDiff);
+  $('#cancelEarly').addEventListener('click', cancelDiff);
+  // role
+  $('#roleSelect').addEventListener('change', syncRole);
+  // initial
+  const hash = (location.hash || '').replace('#', '');
+  renderPrefStatus();
+  syncAi();
+  renderProgress();
+  setScenario('delay');
+  setScreen(screens[hash] ? hash : 'preferences');
+  renderDiff();
+}
+init();
+</script>
+</body>
+</html>

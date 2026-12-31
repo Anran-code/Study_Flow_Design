@@ -55,12 +55,30 @@ async function giveTime(p) {
   await nav(p, 'workbench')
 }
 
+// For an empty isolated database, opt in to the registration path.
+const fresh = process.env.STUDYFLOW_REGISTER_THREE === '1'
+const memberLogin = fresh ? 'li24' : 'li'
 async function run(browser) {
+  if (fresh) {
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+    for (const account of ['yong',memberLogin,'dong']) {
+      const p = await browser.newPage()
+      p.once('dialog', d => d.accept())
+      await p.goto(origin+'/login')
+      await button(p,'注册').click()
+      await p.fill('[autocomplete=username]',account)
+      await p.fill('[type=password]',process.env.STUDYFLOW_DEMO_PASSWORD)
+      await p.locator('button[type=submit]').click()
+      await p.getByText('登录工作区').waitFor()
+      await p.close()
+    }
+    console.log('PASS three registrations without fixtures')
+  }
   const leader = await login(browser, 'yong')
   const snapshot = () => leader.evaluate(async () => (await fetch('/api/me/workbench', {
     headers:{'X-StudyFlow-Slot':sessionStorage.getItem('sf.slot')}
   })).json())
-  assert.equal((await snapshot()).assignments.length, 2, 'Requires a freshly seeded isolated database')
+  assert.equal((await snapshot()).assignments.length, fresh ? 0 : 2, 'Unexpected initial assignments in isolated database')
   await button(leader, '新建作业').click()
   const modal = leader.getByRole('dialog')
   await modal.getByLabel('作业名称').fill(title)
@@ -71,13 +89,13 @@ async function run(browser) {
   await leader.locator('.project-info h2').filter({ hasText: title }).waitFor()
   const project = async () => (await snapshot()).assignments.find(a => a.title === title)
   await leader.locator('.collection .link').click()
-  for (const login of ['li','dong']) {
+  for (const login of [memberLogin,'dong']) {
     await modal.getByLabel('成员登录名').fill(login)
     await button(leader, '发送邀请').click()
     await modal.locator('.pending-invite').filter({ hasText: login }).waitFor()
   }
   await button(leader, '完成').click()
-  const li = await join(browser, 'li')
+  const li = await join(browser, memberLogin)
   const dong = await join(browser, 'dong')
   await button(leader, '刷新工作台').click()
   await leader.getByText('3 人协作', { exact:false }).first().waitFor()
@@ -89,7 +107,7 @@ async function run(browser) {
   await button(leader, '确认').click()
   await button(leader, '取消确认').waitFor()
   await nav(leader, 'tasks')
-  await createTask(leader, '整理数据', 'li')
+  await createTask(leader, '整理数据', memberLogin)
   await createTask(leader, '完成图表', 'dong', '整理数据')
   await createTask(leader, '提交报告', 'yong', '完成图表')
   assert.equal((await project()).tasks.length, 3)
@@ -114,12 +132,12 @@ async function run(browser) {
   await button(leader, '确认').click()
   await leader.getByText(/已确认：正式版本 v1/).waitFor()
   const planned = (await project()).tasks
-  assert.deepEqual(planned.map(t => t.personId), ['li','dong','yong'])
+  assert.deepEqual(planned.map(t => t.personId), [memberLogin,'dong','yong'])
   assert.ok(planned.every(t => t.startAt && t.endAt))
   await button(li, '刷新工作台').click()
   await li.locator('.personal-focus').getByText(/09:00/).waitFor()
   await button(dong, '刷新工作台').click()
-  await dong.locator('.personal-focus').getByText(/等待 li 完成/).waitFor()
+  await dong.locator('.personal-focus').getByText(new RegExp('等待 '+memberLogin+' 完成')).waitFor()
   console.log('PASS worker publication, member time and prerequisite display')
 
   await button(li, '查看我的任务').click()
@@ -183,9 +201,9 @@ async function run(browser) {
   await leader.reload()
   await button(leader,'结束作业').waitFor()
   assert.ok((await project()).tasks.every(t => t.state === 'DONE'))
-  assert.equal((await snapshot()).assignments.filter(a => a.title !== title).flatMap(a => a.tasks).length, 2)
+  assert.equal((await snapshot()).assignments.filter(a => a.title !== title).flatMap(a => a.tasks).length, fresh ? 0 : 2)
   assert.deepEqual(errors, [])
-  console.log('PASS linked evidence, return, resubmission, acceptance, successor release, all tasks done, original assignments intact')
+  console.log('PASS archive and reopen, linked evidence, return, resubmission, acceptance, successor release, all tasks done, original assignments intact')
 }
 
 async function main() {

@@ -4,20 +4,20 @@
 
 ## 1. 获取版本
 
-**复测 [PR #7](https://github.com/Anran-code/Study_Flow_Design/pull/7) 时**，下方命令里的分支名都使用 `codex/li-ai-scheduling`。如果页面没有“AI 智能排程”入口，请先核对分支并重启本目录的服务。
+整合分支为 `codex/final-group24`。使用提交包可直接解压至新目录，从第 2 节开始。建议用新目录和独立数据库体验。若沿用旧库，请先备份并关闭原服务再执行迁移。
 
 先保存自己的改动。在已有仓库的终端执行以下命令。
 
 ```powershell
 git fetch origin
-git switch codex/yong-workbench-fixes
-git pull --ff-only origin codex/yong-workbench-fixes
+git switch codex/final-group24
+git pull --ff-only origin codex/final-group24
 ```
 
 首次获取也可以直接克隆分支。
 
 ```powershell
-git clone --branch codex/yong-workbench-fixes https://github.com/Anran-code/Study_Flow_Design.git
+git clone --branch codex/final-group24 https://github.com/Anran-code/Study_Flow_Design.git
 cd Study_Flow_Design
 ```
 
@@ -109,4 +109,4 @@ subprocess.run([sys.executable, '-m', 'backend.app.planning.worker'], check=True
 
 ## 5. 本轮验证
 
-Windows 本机启动及重复启动检查通过。隔离集群中实测取消保留数据、确认后清空、数据库停止时自动启动、备份恢复。还原后核对了 3 个账号和模拟附件的原始字节。当前版本清理 26 张业务表，保留 schema_migration；表清单不匹配时停止。
+Windows 本机启动及重复启动检查通过。隔离集群中实测取消保留数据、确认后清空、数据库停止时自动启动、备份恢复。还原后核对了 3 个账号和模拟附件的原始字节。以上为旧版演示测试记录。整合版清理 9 张业务表，保留 schema_migration；表清单不匹配时停止。

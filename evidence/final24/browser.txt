@@ -1,0 +1,35 @@
+Isolated Edge runs (successful reruns only)
+
+assignment_flow
+PASS three registrations without fixtures
+PASS new assignment and group, two separate accepted invitations, member permissions
+PASS assignment-specific tasks, dependency chain and three calendar submissions
+PASS worker publication, member time and prerequisite display
+PASS archive and reopen, linked evidence, return, resubmission, acceptance, successor release, all tasks done, original assignments intact
+exit 0
+feedback10
+PASS preference saved and persisted after reload
+PASS allowEarlier noticeMinutes and two preference windows saved
+PASS STALE_INPUT keeps the unsaved draft
+PASS refreshed and resubmitted the draft
+PASS preference withdrawn and cleared after reload
+PASS owner progress report and impact panel
+PASS leader sees progress impact without preference details
+PASS feedback #10: preferences, STALE_INPUT, progress, impact (1366 x 950)
+exit 0
+feedback11
+PASS v1 > member preference via HTTP > scope selection > worker > pending > v2 (1440 / 390)
+exit 0
+accounts
+PASS separate tab, registration, recovery, password change, relogin and original session
+exit 0
+file_upload
+PASS 20 MiB requirement supplement and verified coverage
+PASS file upload, Chinese filename, cross-account download, replacement, verification and byte equality
+exit 0
+seeded assignment_flow
+PASS new assignment and group, two separate accepted invitations, member permissions
+PASS assignment-specific tasks, dependency chain and three calendar submissions
+PASS worker publication, member time and prerequisite display
+PASS archive and reopen, linked evidence, return, resubmission, acceptance, successor release, all tasks done, original assignments intact
+exit 0
